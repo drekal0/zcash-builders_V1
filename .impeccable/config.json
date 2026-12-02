@@ -11,6 +11,12 @@
         ],
         "createdAt": "2026-12-01T22:41:19.564Z",
         "reason": "Intentional gold accent for semantic lesson blockquotes; verified this styles quoted content rather than a card or navigation tab."
+      },
+      {
+        "rule": "overused-font",
+        "value": "instrument serif",
+        "createdAt": "2026-12-02T06:07:33.650Z",
+        "reason": "Agent review: the finding's exact value is Instrument Serif, which is not among the overused families listed by this rule; this is a font-specific detector false positive."
       }
     ]
   }

@@ -441,10 +441,9 @@ const FAQ: FaqItem[] = [
     question: 'Is it free?',
     answer: (
       <>
-        Yes. The programme is free to join, and the tools it teaches are open source. The one cost
-        to plan for is a small amount of ZEC — roughly $5–10 — for the final mainnet deployment in
-        week {TOTAL_WEEKS}. Wherever possible, lab work is done on testnet or a local regtest
-        network, where coins have no value.
+        Yes. The programme is free to join, and the tools it teaches are open source. You do not
+        need to buy or spend real ZEC: final project demos run on testnet with valueless test coins
+        or on a local regtest network.
       </>
     ),
   },

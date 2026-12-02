@@ -250,7 +250,7 @@ export default function ApplyPage() {
             ✓ &nbsp;Some programming experience (any language)<br/>
             ✓ &nbsp;About 5 hours per week for 8 weeks<br/>
             ✓ &nbsp;A GitHub account<br/>
-            ✓ &nbsp;~$5–10 in ZEC for the final mainnet deployment (Week 8 only)
+            ✓ &nbsp;No real ZEC required — final project demos run on testnet or local regtest
           </div>
         </div>
 

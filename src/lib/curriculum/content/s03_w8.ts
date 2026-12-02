@@ -331,7 +331,7 @@ export const M_s03_w8: Record<string, LessonContent> = {
     title: "Graduation & Alumni Network",
     subtitle: "Finish the programme well and stay connected as alumni, so graduation is a starting point rather than an ending.",
     content: `<p>You have reached the end of an eight-week programme: four stages, a stack of labs your mentors reviewed, a project shown at Demo Day in Week 8, and an open-source contribution landed. Graduation marks that. But the programme measures itself by what happens after this week, not during it, and this lesson is about making graduation a beginning.</p>
-<p>The programme has two north-star goals, and they are worth stating plainly because they tell you what "success" means here. The first is <strong>builders who stay</strong>: someone still committing code, deploying, or contributing sixty days after graduating. The second is <strong>products shipped to mainnet</strong>: an application live on Zcash Mainnet that has actually moved value — roughly five dollars of ZEC through a real transaction is the bar for "shipped". Both are about continuing, not finishing.</p>
+<p>The programme has two north-star goals, and they are worth stating plainly because they tell you what "success" means here. The first is <strong>builders who stay</strong>: someone still committing code, deploying, or contributing sixty days after graduating. The second is <strong>products demonstrated safely and reproducibly</strong>: a working Testnet demo with valueless test coins or a local Regtest reproduction is enough to count as shipped during this programme. Mainnet deployment is an optional future step, not a graduation requirement. Both goals are about continuing, not finishing.</p>
 
 <h2>Finish the programme properly</h2>
 <p>Before you move on, close things out so your work survives you. A short checklist:</p>
@@ -356,11 +356,11 @@ export const M_s03_w8: Record<string, LessonContent> = {
 <p>Whatever the programme builds around you, the sixty-day test is in your hands. The graduates who stay tend to do the same simple things: they keep one small project alive, they open an issue or a pull request every week or two, they stay present in the community channels, and they help the person one step behind them. You already have the habits — the labs built them. Graduation is just the point where no one is assigning the next one, so you assign it to yourself.</p>
 
 <h2>Try it</h2>
-<p>Write your own sixty-day plan in five lines: the one project you will keep alive, the repository you will contribute to next, the community channel you will stay active in, one newer builder you could help, and the single thing that would count as your project being "shipped" on Mainnet. Put a date on each. Share it with a peer from the cohort so someone else knows what you are aiming at.</p>
+<p>Write your own sixty-day plan in five lines: the one project you will keep alive, the repository you will contribute to next, the community channel you will stay active in, one newer builder you could help, and the evidence that would make your project runnable and demonstrable on Testnet or Regtest. Put a date on each. Share it with a peer from the cohort so someone else knows what you are aiming at.</p>
 
 <h2>Key takeaways</h2>
 <ul>
-  <li>The programme's success is measured after graduation: builders who stay active at sixty days, and products that ship to Mainnet.</li>
+  <li>The programme's success is measured after graduation: builders who stay active at sixty days, and products demonstrated safely on Testnet or Regtest.</li>
   <li>Close out your work now — runnable README, merged pull request, a short post-mortem, and your evidence collected.</li>
   <li>Alumni networks keep people connected, route opportunities, feed the next cohort, and showcase work.</li>
   <li>An alumni network, portfolio pages and graduate mentor roles are planned here; the cohort lead will share specifics.</li>
