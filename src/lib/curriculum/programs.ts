@@ -178,6 +178,24 @@ export function resolveSchedule(p: ProgramDefinition): ResolvedSession[] {
   }))
 }
 
+/** Build a ProgramDefinition from a program_templates DB row (preset or custom). */
+export function programFromRow(row: {
+  id: string; name: string; format: string; unit: string; length: number
+  description?: string | null; is_preset?: boolean; sessions?: unknown
+}): ProgramDefinition {
+  const sessions = Array.isArray(row.sessions) ? (row.sessions as ProgramSession[]) : []
+  return {
+    id: row.id,
+    name: row.name,
+    format: (row.format as ProgramFormat) ?? 'custom',
+    unit: (row.unit as ProgramUnit) ?? 'week',
+    length: row.length ?? sessions.length,
+    description: row.description ?? '',
+    isPreset: !!row.is_preset,
+    sessions,
+  }
+}
+
 /**
  * Build a custom program from an organizer's choices. `sessions` is their
  * day/week plan; anything stored in the program_templates table is validated

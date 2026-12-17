@@ -9,23 +9,19 @@ import { createClient } from '@/lib/supabase/client'
 import Sidebar from '@/components/nav/Sidebar'
 import type { Profile, LabSubmission, LabStatus } from '@/types'
 import { STAGE_META } from '@/lib/design-tokens'
-import { ALL_LESSONS, LESSON_MAP, type LessonMeta } from '@/lib/curriculum/lessons'
-import { STAGE_MODULES, TOTAL_LABS, type LabMeta } from '@/lib/curriculum/outline'
+import { LESSON_MAP, type LessonMeta } from '@/lib/curriculum/lessons'
+import { type LabMeta } from '@/lib/curriculum/outline'
 import { isPublished } from '@/lib/curriculum/lessons'
+import {
+  type ProgramDefinition, PROGRAM_PRESET_MAP, DEFAULT_PROGRAM_ID,
+  programFromRow, programModules, resolveSchedule,
+} from '@/lib/curriculum/programs'
 
 // ── curriculum ────────────────────────────────────────────────
-// Stage → module → lessons, built from the programme outline (outline.ts).
-// Each module ("week" row) carries its lessons and the lab that closes it. A
-// lesson with no published content yet is shown as coming soon.
-const STAGES = STAGE_META.map(meta => {
-  const weeks = (STAGE_MODULES[meta.id] ?? []).map(m => ({
-    week: m.week,
-    title: m.title,
-    lessons: m.lessons.filter(l => isPublished(l.id)).map(l => LESSON_MAP.get(l.id)!) as LessonMeta[],
-    labs: m.lab ? [m.lab] : [],
-  }))
-  return { ...meta, weekRange: meta.weeks, weeks, lessons: weeks.flatMap(w => w.lessons) }
-})
+// The dashboard renders the cohort's PROGRAM: its sessions (days or weeks),
+// each holding the modules the organizer placed there, built from the
+// single-source outline. See src/lib/curriculum/programs.ts.
+const stageMeta = (stageId: string) => STAGE_META.find(m => m.id === stageId)
 
 // Stage colours are CSS variables, so alpha has to go through color-mix
 const tint = (color: string, pct: number) => `color-mix(in srgb, ${color} ${pct}%, transparent)`
@@ -159,8 +155,11 @@ export default function DashboardPage() {
   const [loading,      setLoading]      = useState(true)
   const [completedIds, setCompletedIds] = useState<Set<string>>(new Set())
   const [labSubs,      setLabSubs]      = useState<Record<string, LabSubmission>>({})
-  const [openStages,   setOpenStages]   = useState<Set<string>>(new Set(['00']))
+  const [openStages,   setOpenStages]   = useState<Set<string>>(new Set())
   const [autoReview,   setAutoReview]   = useState(false)
+  const [program,      setProgram]      = useState<ProgramDefinition>(
+    PROGRAM_PRESET_MAP.get(DEFAULT_PROGRAM_ID)!,
+  )
 
   useEffect(() => {
     if (!client) { router.push('/login'); return }
@@ -184,13 +183,21 @@ export default function DashboardPage() {
       if (!p || !p.cohort_id) { router.push('/portal'); return }
       setProfile(p)
 
-      // Does this cohort auto-review labs? (lab_review_mode added by the
-      // admin-roles migration; default to manual if the column/row is absent.)
+      // The cohort's lab review mode and its program. Both columns were added
+      // by later migrations; fall back gracefully if absent.
       const { data: cohort } = await client
-        .from('cohorts').select('lab_review_mode').eq('id', p.cohort_id).maybeSingle()
-      if (!cancelled && (cohort as { lab_review_mode?: string } | null)?.lab_review_mode === 'auto') {
-        setAutoReview(true)
+        .from('cohorts').select('lab_review_mode, program_id').eq('id', p.cohort_id).maybeSingle()
+      const cohortRow = cohort as { lab_review_mode?: string; program_id?: string | null } | null
+      if (!cancelled && cohortRow?.lab_review_mode === 'auto') setAutoReview(true)
+
+      // Resolve the program the cohort runs; default to the 8-week residency.
+      let resolved = PROGRAM_PRESET_MAP.get(DEFAULT_PROGRAM_ID)!
+      if (cohortRow?.program_id) {
+        const { data: progRow } = await client
+          .from('program_templates').select('*').eq('id', cohortRow.program_id).maybeSingle()
+        if (progRow) resolved = programFromRow(progRow as Parameters<typeof programFromRow>[0])
       }
+      if (!cancelled) setProgram(resolved)
 
       // Only count progress against lessons that exist in the library
       const done = new Set<string>(
@@ -204,9 +211,13 @@ export default function DashboardPage() {
       ;((labRes.data ?? []) as LabSubmission[]).forEach(s => { subs[s.lab_id] = s })
       setLabSubs(subs)
 
-      // Open the accordion where the student left off
-      const resume = ALL_LESSONS.find(l => !done.has(l.id))
-      if (resume) setOpenStages(new Set([resume.stage]))
+      // Open the session where the student left off (first with an unfinished,
+      // published lesson); otherwise open the first session.
+      const sched = resolveSchedule(resolved)
+      const resumeSession = sched.find(s =>
+        s.modules.some(m => m.lessons.some(l => isPublished(l.id) && !done.has(l.id))),
+      ) ?? sched[0]
+      if (!cancelled && resumeSession) setOpenStages(new Set([resumeSession.label]))
 
       setLoading(false)
     }
@@ -280,11 +291,20 @@ export default function DashboardPage() {
     </div>
   )
 
-  const totalLessons     = ALL_LESSONS.length
-  const completedLessons = completedIds.size
+  // Everything below is scoped to the cohort's PROGRAM, not the whole catalog.
+  const schedule         = resolveSchedule(program)
+  const programMods      = programModules(program)
+  const programLessons   = programMods.flatMap(m =>
+    m.lessons.filter(l => isPublished(l.id)).map(l => LESSON_MAP.get(l.id)!),
+  ) as LessonMeta[]
+  const programLabs      = programMods.map(m => m.lab).filter((l): l is LabMeta => !!l)
+  const submittedLabs    = programLabs.filter(l => labSubs[l.id]).length
+  const totalLessons     = programLessons.length
+  const completedLessons = programLessons.filter(l => completedIds.has(l.id)).length
   const overallPct       = totalLessons ? Math.round((completedLessons / totalLessons) * 100) : 0
-  const nextLesson       = ALL_LESSONS.find(l => !completedIds.has(l.id)) ?? null
+  const nextLesson       = programLessons.find(l => !completedIds.has(l.id)) ?? null
   const nextAccent       = 'var(--gold)'
+  const lengthLabel      = `${program.length}-${program.unit}`
 
   return (
     <>
@@ -306,10 +326,10 @@ export default function DashboardPage() {
             Learning Dashboard
           </div>
           <h1 style={{ fontFamily: 'var(--serif)', fontSize: 'clamp(26px,3vw,36px)', letterSpacing: '-0.025em', margin: '0 0 8px' }}>
-            Your 8-week journey
+            {program.name}
           </h1>
           <div style={{ fontFamily: 'var(--mono)', fontSize: '11px', color: 'var(--ink-4)' }}>
-            {completedLessons} / {totalLessons} lessons · {Object.keys(labSubs).length} / {TOTAL_LABS} labs submitted · {profile?.xp || 0} XP
+            {lengthLabel} · {completedLessons} / {totalLessons} lessons · {submittedLabs} / {programLabs.length} labs submitted · {profile?.xp || 0} XP
           </div>
           <div style={{ height: '4px', background: 'var(--bg-4)', borderRadius: '2px', overflow: 'hidden', marginTop: '12px' }}>
             <div style={{ height: '100%', width: `${overallPct}%`, background: 'var(--gold)', borderRadius: '2px', transition: 'width 0.3s' }} />
@@ -338,33 +358,38 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* Stage accordion */}
+        {/* Program sessions (days or weeks the organizer defined) */}
         <div id="labs">
-          {STAGES.map(stage => {
-            const published = stage.lessons.length > 0
-            const isOpen    = published && openStages.has(stage.id)
-            const stageDone = stage.lessons.filter(l => completedIds.has(l.id)).length
-            const stagePct  = published ? Math.round((stageDone / stage.lessons.length) * 100) : 0
+          {schedule.map((sess, si) => {
+            const sessLessons = sess.modules.flatMap(m => m.lessons.filter(l => isPublished(l.id)))
+            const published   = sessLessons.length > 0
+            const isOpen      = published && openStages.has(sess.label)
+            const done        = sessLessons.filter(l => completedIds.has(l.id)).length
+            const pct         = published ? Math.round((done / sessLessons.length) * 100) : 0
+            const headStage   = stageMeta(sess.modules[0]?.stage ?? '00')
+            const accent      = headStage?.color ?? 'var(--gold)'
 
             return (
-              <div key={stage.id} style={{ marginBottom: '12px', border: '1px solid var(--line)', borderRadius: '12px', overflow: 'hidden', opacity: published ? 1 : 0.6 }}>
-                {/* Stage header */}
-                <button onClick={() => toggleStage(stage.id)} disabled={!published} aria-expanded={isOpen}
+              <div key={sess.label} style={{ marginBottom: '12px', border: '1px solid var(--line)', borderRadius: '12px', overflow: 'hidden', opacity: published ? 1 : 0.6 }}>
+                {/* Session header */}
+                <button onClick={() => toggleStage(sess.label)} disabled={!published} aria-expanded={isOpen}
                   style={{ display: 'flex', alignItems: 'center', gap: '14px', width: '100%', padding: '16px 20px', background: 'var(--bg-1)', border: 'none', cursor: published ? 'pointer' : 'default', textAlign: 'left' }}>
-                  <div style={{ width: '36px', height: '36px', borderRadius: '9px', background: tint(stage.color, 10), border: `1px solid ${stage.border}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--mono)', fontSize: '10px', color: stage.color, flexShrink: 0 }}>
-                    {stage.id}
+                  <div style={{ minWidth: '40px', height: '36px', padding: '0 8px', borderRadius: '9px', background: tint(accent, 10), border: `1px solid ${headStage?.border ?? 'var(--line-2)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--mono)', fontSize: '10px', color: accent, flexShrink: 0 }}>
+                    {sess.label.replace(/[^0-9]/g, '') || String(si + 1)}
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--ink-2)', marginBottom: '2px' }}>{stage.name}</div>
+                    <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--ink-2)', marginBottom: '2px' }}>
+                      {sess.label}{sess.title ? ` — ${sess.title}` : ''}
+                    </div>
                     {published ? (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <div style={{ flex: 1, height: '3px', background: 'var(--bg-4)', borderRadius: '2px', overflow: 'hidden' }}>
-                          <div style={{ height: '100%', width: `${stagePct}%`, background: stage.color, borderRadius: '2px' }} />
+                          <div style={{ height: '100%', width: `${pct}%`, background: accent, borderRadius: '2px' }} />
                         </div>
-                        <span style={{ fontFamily: 'var(--mono)', fontSize: '10px', color: 'var(--ink-5)', flexShrink: 0 }}>{stageDone}/{stage.lessons.length}</span>
+                        <span style={{ fontFamily: 'var(--mono)', fontSize: '10px', color: 'var(--ink-5)', flexShrink: 0 }}>{done}/{sessLessons.length}</span>
                       </div>
                     ) : (
-                      <div style={{ fontFamily: 'var(--mono)', fontSize: '10px', color: 'var(--ink-5)' }}>Weeks {stage.weekRange} · lessons coming soon</div>
+                      <div style={{ fontFamily: 'var(--mono)', fontSize: '10px', color: 'var(--ink-5)' }}>Lessons coming soon</div>
                     )}
                   </div>
                   {published && (
@@ -372,43 +397,44 @@ export default function DashboardPage() {
                   )}
                 </button>
 
-                {/* Stage content */}
+                {/* Session content — its modules, each with lessons + lab */}
                 {isOpen && (
                   <div style={{ background: 'var(--bg)', borderTop: '1px solid var(--line)' }}>
-                    {stage.weeks.map(week => (
-                      <div key={`${week.week}-${week.title}`} style={{ padding: '16px 20px', borderBottom: '1px solid var(--line)' }}>
-                        <div style={{ fontFamily: 'var(--mono)', fontSize: '10px', color: 'var(--ink-4)', letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: '8px' }}>
-                          Week {week.week} — {week.title}
-                        </div>
-
-                        {week.lessons.length === 0 ? (
-                          <div style={{ fontSize: '13px', color: 'var(--ink-5)', padding: '6px 12px' }}>
-                            Lessons for this week are coming soon.
+                    {sess.modules.map(m => {
+                      const mAccent  = stageMeta(m.stage)?.color ?? accent
+                      const mLessons = m.lessons.filter(l => isPublished(l.id)).map(l => LESSON_MAP.get(l.id)!) as LessonMeta[]
+                      return (
+                        <div key={m.key} style={{ padding: '16px 20px', borderBottom: '1px solid var(--line)' }}>
+                          <div style={{ fontFamily: 'var(--mono)', fontSize: '10px', color: 'var(--ink-4)', letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: '8px' }}>
+                            {m.title}
                           </div>
-                        ) : (
-                          <>
-                            {week.lessons.map(lesson => (
-                              <LessonRow
-                                key={lesson.id}
-                                lesson={lesson}
-                                completed={completedIds.has(lesson.id)}
-                                isNext={lesson.id === nextLesson?.id}
-                                accent={stage.color}
-                              />
-                            ))}
-                            {week.labs.map(lab => (
-                              <LabPanel
-                                key={lab.id}
-                                lab={lab}
-                                stageColor={stage.color}
-                                submission={labSubs[lab.id] || null}
-                                onSubmit={(l, url, notes) => submitLab(l, stage.id, url, notes)}
-                              />
-                            ))}
-                          </>
-                        )}
-                      </div>
-                    ))}
+                          {mLessons.length === 0 ? (
+                            <div style={{ fontSize: '13px', color: 'var(--ink-5)', padding: '6px 12px' }}>Lessons for this topic are coming soon.</div>
+                          ) : (
+                            <>
+                              {mLessons.map(lesson => (
+                                <LessonRow
+                                  key={lesson.id}
+                                  lesson={lesson}
+                                  completed={completedIds.has(lesson.id)}
+                                  isNext={lesson.id === nextLesson?.id}
+                                  accent={mAccent}
+                                />
+                              ))}
+                              {m.lab && (
+                                <LabPanel
+                                  key={m.lab.id}
+                                  lab={m.lab}
+                                  stageColor={mAccent}
+                                  submission={labSubs[m.lab.id] || null}
+                                  onSubmit={(l, url, notes) => submitLab(l, m.stage, url, notes)}
+                                />
+                              )}
+                            </>
+                          )}
+                        </div>
+                      )
+                    })}
                   </div>
                 )}
               </div>
