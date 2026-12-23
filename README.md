@@ -30,6 +30,8 @@ The course moves from blockchain fundamentals through Zcash protocols and applic
 
    Set `SUPABASE_SERVICE_ROLE_KEY` as a server-only environment variable for application submissions. Never expose it with a `NEXT_PUBLIC_` prefix. Before an existing project adopts the application submission migration, review and resolve duplicate normalized application emails; the migration intentionally does not delete existing records.
 
+   Public applications also require Cloudflare Turnstile. Create a widget in Cloudflare for `zcash-builders.vercel.app` (and `localhost` for local development), then set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` in `.env.local`. Add both values to Vercel's project environment variables for the environments you deploy, then redeploy. The site key is public; keep the secret key server-only. The API verifies each one-use challenge with Cloudflare before it calls Supabase and rejects submissions if verification is missing or unavailable.
+
 4. Start the local Supabase stack and apply all migrations to a clean database:
 
    ```bash

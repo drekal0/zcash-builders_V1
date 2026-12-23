@@ -2,9 +2,10 @@
 
 export const dynamic = 'force-dynamic'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import { TurnstileChallenge } from '@/components/TurnstileChallenge'
 import { REGION_LABELS, type Region } from '@/types'
 
 const ZcashLogo = () => (
@@ -69,7 +70,19 @@ export default function ApplyPage() {
   const [selectedCohortId, setSelectedCohortId] = useState('')
   const [submittedCohortName, setSubmittedCohortName] = useState('')
   const [submitted, setSubmitted] = useState(false)
+  const [turnstileToken, setTurnstileToken] = useState('')
+  const [turnstileResetSignal, setTurnstileResetSignal] = useState(0)
+  const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
   const errorRef = useRef<HTMLDivElement>(null)
+
+  const handleTurnstileToken = useCallback((token: string) => {
+    setTurnstileToken(token)
+    if (token) setError('')
+  }, [])
+  const handleTurnstileError = useCallback(() => {
+    setTurnstileToken('')
+    setError('The security check could not load. Check your connection and try again.')
+  }, [])
 
   useEffect(() => {
     if (error) errorRef.current?.focus()
@@ -101,6 +114,8 @@ export default function ApplyPage() {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()) || form.email.trim().length > 254) return setError('Enter a valid email address (maximum 254 characters).')
     if (form.github.trim().length > 100) return setError('GitHub username or URL must be 100 characters or fewer.')
     if (form.country.trim().length > 100) return setError('Country must be 100 characters or fewer.')
+    if (!turnstileSiteKey) return setError('Applications are temporarily unavailable. Please try again later.')
+    if (!turnstileToken) return setError('Complete the security check before submitting your application.')
     if (!selectedCohortId)      return setError('Please choose a cohort that is accepting applications.')
     if (!backgrounds.some(option => option.value === form.background)) return setError('Please select a listed primary language.')
     if (form.motivation.trim().length > 2000) return setError('Motivation must be 2,000 characters or fewer.')
@@ -138,15 +153,27 @@ export default function ApplyPage() {
       return
     }
 
-    const response = await fetch('/api/applications', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        name: form.name.trim(), email: form.email.trim().toLowerCase(),
-        github: form.github.trim(), country: form.country.trim(),
-        background: form.background, motivation: form.motivation.trim(), cohortId: selectedCohortId,
-      }),
-    })
+    let response: Response
+    try {
+      response = await fetch('/api/applications', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: form.name.trim(), email: form.email.trim().toLowerCase(),
+          github: form.github.trim(), country: form.country.trim(),
+          background: form.background, motivation: form.motivation.trim(), cohortId: selectedCohortId,
+          turnstileToken,
+        }),
+      })
+    } catch {
+      setError('We could not submit your application. Please check your connection and try again.')
+      setLoading(false)
+      setTurnstileToken('')
+      setTurnstileResetSignal(signal => signal + 1)
+      return
+    }
+    setTurnstileToken('')
+    setTurnstileResetSignal(signal => signal + 1)
     const result = await response.json().catch(() => ({}))
 
     if (!response.ok) {
@@ -407,6 +434,21 @@ export default function ApplyPage() {
             </div>
           </div>
 
+          <div>
+            {turnstileSiteKey ? (
+              <TurnstileChallenge
+                key={turnstileResetSignal}
+                siteKey={turnstileSiteKey}
+                onToken={handleTurnstileToken}
+                onError={handleTurnstileError}
+              />
+            ) : (
+              <p role="status" style={{ fontSize: '12px', color: 'var(--ink-3)' }}>
+                Application security check is not configured. Please try again later.
+              </p>
+            )}
+          </div>
+
           {/* Error */}
           {error && (
             <div ref={errorRef} id="application-error" role="alert" aria-atomic="true" tabIndex={-1} style={{ fontFamily: 'var(--mono)', fontSize: '11px', color: 'var(--red)', background: 'var(--red-faint)', border: '1px solid var(--red-dim)', padding: '12px 14px', borderRadius: '8px' }}>
@@ -417,17 +459,17 @@ export default function ApplyPage() {
           {/* Submit */}
           <button
             type="submit"
-            disabled={loading || cohortsLoading || !!cohortsError || cohorts.length === 0 || !selectedCohortId}
+            disabled={loading || cohortsLoading || !!cohortsError || cohorts.length === 0 || !selectedCohortId || !turnstileSiteKey || !turnstileToken}
             style={{
               width: '100%',
               padding: '14px',
-              background: loading || cohortsLoading || !!cohortsError || cohorts.length === 0 || !selectedCohortId ? 'var(--gold-dim)' : 'var(--gold)',
+              background: loading || cohortsLoading || !!cohortsError || cohorts.length === 0 || !selectedCohortId || !turnstileSiteKey || !turnstileToken ? 'var(--gold-dim)' : 'var(--gold)',
               color: '#000',
               fontWeight: 700,
               fontSize: '15px',
               border: 'none',
               borderRadius: '8px',
-              cursor: loading || cohortsLoading || !!cohortsError || cohorts.length === 0 || !selectedCohortId ? 'not-allowed' : 'pointer',
+              cursor: loading || cohortsLoading || !!cohortsError || cohorts.length === 0 || !selectedCohortId || !turnstileSiteKey || !turnstileToken ? 'not-allowed' : 'pointer',
               transition: 'background 0.2s',
               minHeight: '50px',
               display: 'flex',
