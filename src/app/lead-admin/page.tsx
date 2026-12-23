@@ -10,14 +10,14 @@ type Tab = 'overview' | 'applications' | 'students' | 'settings'
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 const STATUS_COLORS: Record<string, string> = {
-  pending:      'bg-yellow-900/40 text-yellow-300 border-yellow-700',
-  accepted:     'bg-green-900/40  text-green-300  border-green-700',
-  waitlisted:   'bg-blue-900/40   text-blue-300   border-blue-700',
-  rejected:     'bg-red-900/40    text-red-300    border-red-700',
-  upcoming:     'bg-gray-700      text-gray-300',
-  active:       'bg-green-800     text-green-200',
-  open:         'bg-blue-800      text-blue-200',
-  completed:    'bg-gray-600      text-gray-300',
+  pending:      'bg-[var(--gold-faint)] text-[var(--gold)] border-[var(--gold-dim)]',
+  accepted:     'bg-[var(--success-glow)]  text-[var(--success)]  border-[var(--success)]',
+  waitlisted:   'bg-[var(--blue-faint)]   text-[var(--blue)]   border-[var(--blue-dim)]',
+  rejected:     'bg-[var(--red-faint)]    text-[var(--red)]    border-[var(--red-dim)]',
+  upcoming:     'bg-[var(--bg-4)]      text-[var(--ink-2)]',
+  active:       'bg-[var(--success-glow)]     text-[var(--success)]',
+  open:         'bg-[var(--blue-faint)]      text-[var(--blue)]',
+  completed:    'bg-[var(--bg-3)]      text-[var(--ink-2)]',
 }
 
 function Badge({ label, cls }: { label: string; cls: string }) {
@@ -186,18 +186,18 @@ export default function LeadAdminPage() {
   // ─── guards ────────────────────────────────────────────────────────────────
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#0a0a0a] flex items-center justify-center">
-        <div className="w-8 h-8 border-2 border-[#f4b728] border-t-transparent rounded-full animate-spin" />
+      <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center">
+        <div className="w-8 h-8 border-2 border-[var(--gold)] border-t-transparent rounded-full animate-spin" />
       </div>
     )
   }
 
   if (!me || me.role !== 'region_lead') {
     return (
-      <div className="min-h-screen bg-[#0a0a0a] flex items-center justify-center text-white">
+      <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center text-[var(--ink)]">
         <div className="text-center">
           <div className="text-4xl mb-4">🚫</div>
-          <p className="text-gray-400">Region lead access only.</p>
+          <p className="text-[var(--ink-3)]">Region lead access only.</p>
         </div>
       </div>
     )
@@ -207,30 +207,30 @@ export default function LeadAdminPage() {
 
   // ─── UI ────────────────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-white">
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)]">
       {/* toast */}
       {toast && (
         <div className={`fixed top-4 right-4 z-50 px-4 py-3 rounded-lg shadow-lg text-sm font-medium ${
-          toast.ok ? 'bg-green-800 text-green-100' : 'bg-red-800 text-red-100'
+          toast.ok ? 'bg-[var(--success-glow)] text-[var(--success)]' : 'bg-[var(--red-faint)] text-[var(--red)]'
         }`}>
           {toast.ok ? '✅' : '❌'} {toast.msg}
         </div>
       )}
 
       {/* header */}
-      <header className="border-b border-white/10 px-6 py-4 flex items-center gap-4">
-        <div className="w-8 h-8 rounded-full bg-[#f4b728] flex items-center justify-center text-black font-bold text-sm">
+      <header className="border-b border-[var(--line-2)] px-6 py-4 flex items-center gap-4">
+        <div className="w-8 h-8 rounded-full bg-[var(--gold)] flex items-center justify-center text-[var(--bg)] font-bold text-sm">
           Z
         </div>
         <div>
-          <h1 className="font-semibold text-white">Region Lead Dashboard</h1>
+          <h1 className="font-semibold text-[var(--ink)]">Region Lead Dashboard</h1>
           {cohort && (
-            <p className="text-xs text-gray-400">
+            <p className="text-xs text-[var(--ink-3)]">
               {cohort.name} · {REGION_LABELS[cohort.region as Region] ?? cohort.region}
             </p>
           )}
         </div>
-        <div className="ml-auto text-sm text-gray-500">{me.name}</div>
+        <div className="ml-auto text-sm text-[var(--ink-4)]">{me.name}</div>
       </header>
 
       {/* no cohort yet */}
@@ -241,33 +241,33 @@ export default function LeadAdminPage() {
           {/* stats strip */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
             {[
-              { label: 'Enrolled', value: students.length, color: 'text-[#f4b728]' },
-              { label: 'Pending', value: pendingApps.length, color: 'text-yellow-400' },
-              { label: 'Capacity', value: cohort.max_students == null ? 'Unlimited' : cohort.max_students, color: 'text-blue-400' },
-              { label: 'Spots Left', value: cohort.max_students == null ? 'Unlimited' : Math.max(0, cohort.max_students - students.length), color: 'text-green-400' },
+              { label: 'Enrolled', value: students.length, color: 'text-[var(--gold)]' },
+              { label: 'Pending', value: pendingApps.length, color: 'text-[var(--gold)]' },
+              { label: 'Capacity', value: cohort.max_students == null ? 'Unlimited' : cohort.max_students, color: 'text-[var(--blue)]' },
+              { label: 'Spots Left', value: cohort.max_students == null ? 'Unlimited' : Math.max(0, cohort.max_students - students.length), color: 'text-[var(--success)]' },
             ].map(s => (
-              <div key={s.label} className="bg-white/5 rounded-xl p-4 border border-white/10">
+              <div key={s.label} className="bg-[var(--bg-3)] rounded-xl p-4 border border-[var(--line-2)]">
                 <div className={`text-3xl font-bold ${s.color}`}>{s.value}</div>
-                <div className="text-xs text-gray-400 mt-1">{s.label}</div>
+                <div className="text-xs text-[var(--ink-3)] mt-1">{s.label}</div>
               </div>
             ))}
           </div>
 
           {/* tabs */}
-          <div className="flex gap-1 mb-6 border-b border-white/10">
+          <div className="flex gap-1 mb-6 border-b border-[var(--line-2)]">
             {(['overview', 'applications', 'students', 'settings'] as Tab[]).map(t => (
               <button
                 key={t}
                 onClick={() => setTab(t)}
                 className={`px-4 py-2 text-sm font-medium capitalize transition-colors ${
                   tab === t
-                    ? 'text-[#f4b728] border-b-2 border-[#f4b728]'
-                    : 'text-gray-400 hover:text-white'
+                    ? 'text-[var(--gold)] border-b-2 border-[var(--gold)]'
+                    : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
                 }`}
               >
                 {t}
                 {t === 'applications' && pendingApps.length > 0 && (
-                  <span className="ml-1.5 bg-[#f4b728] text-black text-xs rounded-full px-1.5 py-0.5 font-bold">
+                  <span className="ml-1.5 bg-[var(--gold)] text-[var(--bg)] text-xs rounded-full px-1.5 py-0.5 font-bold">
                     {pendingApps.length}
                   </span>
                 )}
@@ -278,9 +278,9 @@ export default function LeadAdminPage() {
           {/* ── overview ── */}
           {tab === 'overview' && (
             <div className="space-y-6">
-              <div className="bg-white/5 rounded-xl p-6 border border-white/10">
+              <div className="bg-[var(--bg-3)] rounded-xl p-6 border border-[var(--line-2)]">
                 <h2 className="font-semibold text-lg mb-3">{cohort.name}</h2>
-                {cohort.description && <p className="text-gray-400 text-sm mb-4">{cohort.description}</p>}
+                {cohort.description && <p className="text-[var(--ink-3)] text-sm mb-4">{cohort.description}</p>}
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
                   <Info label="Region" value={REGION_LABELS[cohort.region as Region] ?? cohort.region ?? '—'} />
                   <Info label="Language" value={cohort.language ?? 'en'} />
@@ -293,7 +293,7 @@ export default function LeadAdminPage() {
                 </div>
                 {cohort.website && (
                   <a href={cohort.website} target="_blank" rel="noopener noreferrer"
-                    className="mt-4 inline-block text-sm text-[#f4b728] hover:underline">
+                    className="mt-4 inline-block text-sm text-[var(--gold)] hover:underline">
                     {cohort.website} ↗
                   </a>
                 )}
@@ -301,13 +301,13 @@ export default function LeadAdminPage() {
 
               {/* recent activity */}
               {pendingApps.length > 0 && (
-                <div className="bg-yellow-900/20 border border-yellow-700/40 rounded-xl p-5">
-                  <h3 className="font-medium text-yellow-300 mb-3">
+                <div className="bg-[var(--gold-faint)] border border-[var(--gold-dim)]/40 rounded-xl p-5">
+                  <h3 className="font-medium text-[var(--gold)] mb-3">
                     {pendingApps.length} application{pendingApps.length > 1 ? 's' : ''} waiting for review
                   </h3>
                   <button
                     onClick={() => setTab('applications')}
-                    className="text-sm text-[#f4b728] hover:underline"
+                    className="text-sm text-[var(--gold)] hover:underline"
                   >
                     Review applications →
                   </button>
@@ -320,24 +320,24 @@ export default function LeadAdminPage() {
           {tab === 'applications' && (
             <div className="space-y-4">
               {applications.length === 0 ? (
-                <p className="text-gray-500 text-sm">No applications yet.</p>
+                <p className="text-[var(--ink-4)] text-sm">No applications yet.</p>
               ) : (
                 applications.map(app => (
                   <div
                     key={app.id}
-                    className="bg-white/5 rounded-xl p-5 border border-white/10 hover:border-white/20 transition-colors cursor-pointer"
+                    className="bg-[var(--bg-3)] rounded-xl p-5 border border-[var(--line-2)] hover:border-[var(--line-3)] transition-colors cursor-pointer"
                     onClick={() => { setSelectedApp(app); setAdminNotes(app.admin_notes ?? '') }}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <div className="font-medium">{app.name}</div>
-                        <div className="text-sm text-gray-400">{app.email} · {app.country}</div>
+                        <div className="text-sm text-[var(--ink-3)]">{app.email} · {app.country}</div>
                         {app.github && (
                           <a
                             href={`https://github.com/${app.github}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-xs text-[#f4b728] hover:underline mt-0.5 block"
+                            className="text-xs text-[var(--gold)] hover:underline mt-0.5 block"
                             onClick={e => e.stopPropagation()}
                           >
                             github.com/{app.github}
@@ -346,13 +346,13 @@ export default function LeadAdminPage() {
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <Badge label={app.status} cls={STATUS_COLORS[app.status] ?? ''} />
-                        <span className="text-xs text-gray-500">
+                        <span className="text-xs text-[var(--ink-4)]">
                           {new Date(app.created_at).toLocaleDateString()}
                         </span>
                       </div>
                     </div>
                     {app.background && (
-                      <div className="mt-2 text-xs text-gray-500">Background: {app.background}</div>
+                      <div className="mt-2 text-xs text-[var(--ink-4)]">Background: {app.background}</div>
                     )}
                   </div>
                 ))
@@ -364,19 +364,19 @@ export default function LeadAdminPage() {
           {tab === 'students' && (
             <div className="space-y-3">
               {students.length === 0 ? (
-                <p className="text-gray-500 text-sm">No students enrolled yet.</p>
+                <p className="text-[var(--ink-4)] text-sm">No students enrolled yet.</p>
               ) : (
                 students.map(s => (
-                  <div key={s.id} className="bg-white/5 rounded-xl p-4 border border-white/10 flex items-center gap-4">
-                    <div className="w-9 h-9 rounded-full bg-[#f4b728]/20 flex items-center justify-center text-[#f4b728] font-bold text-sm shrink-0">
+                  <div key={s.id} className="bg-[var(--bg-3)] rounded-xl p-4 border border-[var(--line-2)] flex items-center gap-4">
+                    <div className="w-9 h-9 rounded-full bg-[var(--gold-faint)] flex items-center justify-center text-[var(--gold)] font-bold text-sm shrink-0">
                       {(s.name ?? '?')[0].toUpperCase()}
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="font-medium truncate">{s.name}</div>
-                      <div className="text-xs text-gray-400">{s.country ?? '—'}</div>
+                      <div className="text-xs text-[var(--ink-3)]">{s.country ?? '—'}</div>
                     </div>
-                    <div className="text-right text-xs text-gray-500">
-                      <div className="text-[#f4b728] font-medium">{s.xp ?? 0} XP</div>
+                    <div className="text-right text-xs text-[var(--ink-4)]">
+                      <div className="text-[var(--gold)] font-medium">{s.xp ?? 0} XP</div>
                       {s.enrolled_at && (
                         <div>Enrolled {new Date(s.enrolled_at).toLocaleDateString()}</div>
                       )}
@@ -391,7 +391,7 @@ export default function LeadAdminPage() {
           {tab === 'settings' && (
             <form onSubmit={saveSettings} className="max-w-2xl space-y-5">
               <h2 className="font-semibold text-lg">Cohort Settings</h2>
-              <p className="text-sm text-gray-400">
+              <p className="text-sm text-[var(--ink-3)]">
                 Customize how your regional cohort appears and operates.
               </p>
 
@@ -399,7 +399,7 @@ export default function LeadAdminPage() {
                 <input
                   value={settings.name}
                   onChange={e => setSettings(s => ({ ...s, name: e.target.value }))}
-                  className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-[#f4b728]"
+                  className="w-full bg-[var(--bg-3)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] placeholder-[var(--ink-4)] focus:outline-none focus:border-[var(--gold)]"
                   placeholder="e.g. East Africa Cohort 01"
                 />
               </Field>
@@ -409,7 +409,7 @@ export default function LeadAdminPage() {
                   value={settings.description}
                   onChange={e => setSettings(s => ({ ...s, description: e.target.value }))}
                   rows={3}
-                  className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-[#f4b728] resize-none"
+                  className="w-full bg-[var(--bg-3)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] placeholder-[var(--ink-4)] focus:outline-none focus:border-[var(--gold)] resize-none"
                   placeholder="What is this cohort about?"
                 />
               </Field>
@@ -419,7 +419,7 @@ export default function LeadAdminPage() {
                   type="url"
                   value={settings.website}
                   onChange={e => setSettings(s => ({ ...s, website: e.target.value }))}
-                  className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-[#f4b728]"
+                  className="w-full bg-[var(--bg-3)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] placeholder-[var(--ink-4)] focus:outline-none focus:border-[var(--gold)]"
                   placeholder="https://..."
                 />
               </Field>
@@ -429,7 +429,7 @@ export default function LeadAdminPage() {
                   <select
                     value={settings.language}
                     onChange={e => setSettings(s => ({ ...s, language: e.target.value }))}
-                    className="w-full bg-[#1a1a1a] border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#f4b728]"
+                    className="w-full bg-[var(--bg-4)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--gold)]"
                   >
                     <option value="en">English</option>
                     <option value="es">Spanish</option>
@@ -447,7 +447,7 @@ export default function LeadAdminPage() {
                   <select
                     value={settings.timezone}
                     onChange={e => setSettings(s => ({ ...s, timezone: e.target.value }))}
-                    className="w-full bg-[#1a1a1a] border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#f4b728]"
+                    className="w-full bg-[var(--bg-4)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--gold)]"
                   >
                     <option value="UTC">UTC</option>
                     <option value="Africa/Lagos">Africa/Lagos (WAT)</option>
@@ -470,7 +470,7 @@ export default function LeadAdminPage() {
                     type="date"
                     value={settings.start_date}
                     onChange={e => setSettings(s => ({ ...s, start_date: e.target.value }))}
-                    className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#f4b728]"
+                    className="w-full bg-[var(--bg-3)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--gold)]"
                   />
                 </Field>
                 <Field label="End Date">
@@ -478,7 +478,7 @@ export default function LeadAdminPage() {
                     type="date"
                     value={settings.end_date}
                     onChange={e => setSettings(s => ({ ...s, end_date: e.target.value }))}
-                    className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#f4b728]"
+                    className="w-full bg-[var(--bg-3)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--gold)]"
                   />
                 </Field>
               </div>
@@ -492,7 +492,7 @@ export default function LeadAdminPage() {
                     placeholder="Leave blank for unlimited"
                     value={settings.max_students ?? ''}
                     onChange={e => setSettings(s => ({ ...s, max_students: e.target.value === '' ? null : (parseInt(e.target.value) || null) }))}
-                    className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#f4b728]"
+                    className="w-full bg-[var(--bg-3)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--gold)]"
                   />
                 </Field>
 
@@ -500,7 +500,7 @@ export default function LeadAdminPage() {
                   <select
                     value={settings.status}
                     onChange={e => setSettings(s => ({ ...s, status: e.target.value }))}
-                    className="w-full bg-[#1a1a1a] border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#f4b728]"
+                    className="w-full bg-[var(--bg-4)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--gold)]"
                   >
                     <option value="upcoming">Upcoming</option>
                     <option value="open">Open (accepting apps)</option>
@@ -516,9 +516,9 @@ export default function LeadAdminPage() {
                   id="is_public"
                   checked={settings.is_public}
                   onChange={e => setSettings(s => ({ ...s, is_public: e.target.checked }))}
-                  className="w-4 h-4 accent-[#f4b728]"
+                  className="w-4 h-4 accent-[var(--gold)]"
                 />
-                <label htmlFor="is_public" className="text-sm text-gray-300">
+                <label htmlFor="is_public" className="text-sm text-[var(--ink-2)]">
                   List this cohort publicly on the main site
                 </label>
               </div>
@@ -526,7 +526,7 @@ export default function LeadAdminPage() {
               <button
                 type="submit"
                 disabled={settingsSaving}
-                className="px-6 py-2 bg-[#f4b728] text-black text-sm font-semibold rounded-lg hover:bg-[#f4b728]/90 disabled:opacity-50 transition-colors"
+                className="px-6 py-2 bg-[var(--gold)] text-[var(--bg)] text-sm font-semibold rounded-lg hover:bg-[var(--gold-soft)] disabled:opacity-50 transition-colors"
               >
                 {settingsSaving ? 'Saving…' : 'Save Settings'}
               </button>
@@ -538,19 +538,19 @@ export default function LeadAdminPage() {
       {/* ── application detail modal ── */}
       {selectedApp && (
         <div
-          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[var(--overlay)] flex items-center justify-center p-4"
           onClick={e => { if (e.target === e.currentTarget) setSelectedApp(null) }}
         >
-          <div className="bg-[#111] border border-white/10 rounded-2xl w-full max-w-lg shadow-2xl overflow-y-auto max-h-[90vh]">
+          <div className="bg-[var(--bg-2)] border border-[var(--line-2)] rounded-2xl w-full max-w-lg shadow-2xl overflow-y-auto max-h-[90vh]">
             <div className="p-6">
               <div className="flex items-start justify-between mb-5">
                 <div>
                   <h3 className="font-semibold text-lg">{selectedApp.name}</h3>
-                  <div className="text-sm text-gray-400">{selectedApp.email}</div>
+                  <div className="text-sm text-[var(--ink-3)]">{selectedApp.email}</div>
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge label={selectedApp.status} cls={STATUS_COLORS[selectedApp.status] ?? ''} />
-                  <button onClick={() => setSelectedApp(null)} className="text-gray-500 hover:text-white text-xl leading-none">×</button>
+                  <button onClick={() => setSelectedApp(null)} className="text-[var(--ink-4)] hover:text-[var(--ink)] text-xl leading-none">×</button>
                 </div>
               </div>
 
@@ -559,15 +559,15 @@ export default function LeadAdminPage() {
                 {selectedApp.github && (
                   <Row label="GitHub" value={
                     <a href={`https://github.com/${selectedApp.github}`} target="_blank" rel="noopener noreferrer"
-                      className="text-[#f4b728] hover:underline">
+                      className="text-[var(--gold)] hover:underline">
                       {selectedApp.github}
                     </a>
                   } />
                 )}
                 {selectedApp.background && <Row label="Background" value={selectedApp.background} />}
                 {selectedApp.motivation && (
-                  <div className="bg-white/5 rounded-lg p-3 text-gray-300">
-                    <div className="text-xs text-gray-500 mb-1">Motivation</div>
+                  <div className="bg-[var(--bg-3)] rounded-lg p-3 text-[var(--ink-2)]">
+                    <div className="text-xs text-[var(--ink-4)] mb-1">Motivation</div>
                     {selectedApp.motivation}
                   </div>
                 )}
@@ -575,12 +575,12 @@ export default function LeadAdminPage() {
 
               {/* admin notes */}
               <div className="mb-5">
-                <label className="block text-xs text-gray-400 mb-1">Notes (optional)</label>
+                <label className="block text-xs text-[var(--ink-3)] mb-1">Notes (optional)</label>
                 <textarea
                   value={adminNotes}
                   onChange={e => setAdminNotes(e.target.value)}
                   rows={2}
-                  className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-[#f4b728] resize-none"
+                  className="w-full bg-[var(--bg-3)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] placeholder-[var(--ink-4)] focus:outline-none focus:border-[var(--gold)] resize-none"
                   placeholder="Internal notes…"
                 />
               </div>
@@ -590,14 +590,14 @@ export default function LeadAdminPage() {
                   <button
                     onClick={() => acceptApp(selectedApp)}
                     disabled={actionLoading === selectedApp.id}
-                    className="flex-1 py-2 bg-[#f4b728] text-black text-sm font-semibold rounded-lg hover:bg-[#f4b728]/90 disabled:opacity-50 transition-colors"
+                    className="flex-1 py-2 bg-[var(--gold)] text-[var(--bg)] text-sm font-semibold rounded-lg hover:bg-[var(--gold-soft)] disabled:opacity-50 transition-colors"
                   >
                     {actionLoading === selectedApp.id ? 'Processing…' : `✓ Accept & Enroll into ${cohort?.name}`}
                   </button>
                   <button
                     onClick={() => rejectApp(selectedApp)}
                     disabled={actionLoading === selectedApp.id}
-                    className="px-4 py-2 bg-red-900/40 text-red-300 text-sm font-medium rounded-lg hover:bg-red-900/60 disabled:opacity-50 transition-colors border border-red-700"
+                    className="px-4 py-2 bg-[var(--red-faint)] text-[var(--red)] text-sm font-medium rounded-lg hover:bg-[var(--red-dim)] disabled:opacity-50 transition-colors border border-[var(--red-dim)]"
                   >
                     Reject
                   </button>
@@ -605,7 +605,7 @@ export default function LeadAdminPage() {
               )}
 
               {selectedApp.status !== 'pending' && (
-                <div className="text-sm text-gray-500 text-center">
+                <div className="text-sm text-[var(--ink-4)] text-center">
                   This application has already been {selectedApp.status}.
                 </div>
               )}
@@ -659,12 +659,12 @@ function NoCohortSetup({
   return (
     <div className="max-w-lg mx-auto px-4 py-16">
       <h2 className="text-2xl font-bold mb-2">Set up your cohort</h2>
-      <p className="text-gray-400 text-sm mb-8">
+      <p className="text-[var(--ink-3)] text-sm mb-8">
         You haven&apos;t created a cohort yet. Fill in the details below to launch your regional cohort.
       </p>
 
       {error && (
-        <div className="mb-4 px-4 py-3 bg-red-900/30 border border-red-700 rounded-lg text-red-300 text-sm">
+        <div className="mb-4 px-4 py-3 bg-[var(--red-faint)] border border-[var(--red-dim)] rounded-lg text-[var(--red)] text-sm">
           {error}
         </div>
       )}
@@ -674,18 +674,18 @@ function NoCohortSetup({
           <input
             value={form.id}
             onChange={e => setForm(f => ({ ...f, id: e.target.value.toLowerCase().replace(/\s+/g, '-') }))}
-            className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-[#f4b728]"
+            className="w-full bg-[var(--bg-3)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] placeholder-[var(--ink-4)] focus:outline-none focus:border-[var(--gold)]"
             placeholder="e.g. cohort-ea-01"
             required
           />
-          <p className="text-xs text-gray-600 mt-1">Lowercase, hyphens only. Cannot be changed later.</p>
+          <p className="text-xs text-[var(--ink-4)] mt-1">Lowercase, hyphens only. Cannot be changed later.</p>
         </Field>
 
         <Field label="Cohort Name">
           <input
             value={form.name}
             onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
-            className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-[#f4b728]"
+            className="w-full bg-[var(--bg-3)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] placeholder-[var(--ink-4)] focus:outline-none focus:border-[var(--gold)]"
             placeholder="e.g. East Africa Cohort 01"
             required
           />
@@ -695,7 +695,7 @@ function NoCohortSetup({
           <select
             value={form.region}
             onChange={e => setForm(f => ({ ...f, region: e.target.value as Region }))}
-            className="w-full bg-[#1a1a1a] border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#f4b728]"
+            className="w-full bg-[var(--bg-4)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--gold)]"
           >
             {(Object.entries(REGION_LABELS) as [Region, string][]).map(([k, v]) => (
               <option key={k} value={k}>{v}</option>
@@ -708,7 +708,7 @@ function NoCohortSetup({
             value={form.description}
             onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
             rows={2}
-            className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-[#f4b728] resize-none"
+            className="w-full bg-[var(--bg-3)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] placeholder-[var(--ink-4)] focus:outline-none focus:border-[var(--gold)] resize-none"
             placeholder="Short description of the cohort"
           />
         </Field>
@@ -717,13 +717,13 @@ function NoCohortSetup({
           <Field label="Start Date">
             <input type="date" value={form.start_date}
               onChange={e => setForm(f => ({ ...f, start_date: e.target.value }))}
-              className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#f4b728]"
+              className="w-full bg-[var(--bg-3)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--gold)]"
             />
           </Field>
           <Field label="End Date">
             <input type="date" value={form.end_date}
               onChange={e => setForm(f => ({ ...f, end_date: e.target.value }))}
-              className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#f4b728]"
+              className="w-full bg-[var(--bg-3)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--gold)]"
             />
           </Field>
         </div>
@@ -731,14 +731,14 @@ function NoCohortSetup({
         <Field label="Max Students">
           <input type="number" min={1} max={200} placeholder="Leave blank for unlimited" value={form.max_students ?? ''}
             onChange={e => setForm(f => ({ ...f, max_students: e.target.value === '' ? null : (parseInt(e.target.value) || null) }))}
-            className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#f4b728]"
+            className="w-full bg-[var(--bg-3)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--gold)]"
           />
         </Field>
 
         <button
           type="submit"
           disabled={saving}
-          className="w-full py-3 bg-[#f4b728] text-black font-semibold rounded-lg hover:bg-[#f4b728]/90 disabled:opacity-50 transition-colors"
+          className="w-full py-3 bg-[var(--gold)] text-[var(--bg)] font-semibold rounded-lg hover:bg-[var(--gold-soft)] disabled:opacity-50 transition-colors"
         >
           {saving ? 'Creating…' : 'Create Cohort'}
         </button>
@@ -751,7 +751,7 @@ function NoCohortSetup({
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <label className="block text-xs text-gray-400 mb-1">{label}</label>
+      <label className="block text-xs text-[var(--ink-3)] mb-1">{label}</label>
       {children}
     </div>
   )
@@ -760,8 +760,8 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 function Info({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div>
-      <div className="text-xs text-gray-500 mb-0.5">{label}</div>
-      <div className="text-sm text-white">{value}</div>
+      <div className="text-xs text-[var(--ink-4)] mb-0.5">{label}</div>
+      <div className="text-sm text-[var(--ink)]">{value}</div>
     </div>
   )
 }
@@ -769,8 +769,8 @@ function Info({ label, value }: { label: string; value: React.ReactNode }) {
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex gap-2">
-      <span className="text-gray-500 w-24 shrink-0">{label}</span>
-      <span className="text-white">{value}</span>
+      <span className="text-[var(--ink-4)] w-24 shrink-0">{label}</span>
+      <span className="text-[var(--ink)]">{value}</span>
     </div>
   )
 }

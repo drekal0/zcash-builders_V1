@@ -7,7 +7,7 @@ export const metadata: Metadata = {
     template: '%s | Zcash Builders',
   },
   description:
-    'A practical, hands-on developer program for Zcash. Ship real apps on mainnet, contribute to open source, become a Zcash developer.',
+    'A practical, hands-on developer program for Zcash. Build and demo apps on testnet or regtest, contribute to open source, and grow as a Zcash developer.',
   keywords: ['Zcash', 'developer', 'blockchain', 'privacy', 'ZEC', 'Zebra', 'Zaino', 'Zingolib'],
   openGraph: {
     title: 'Zcash Builders',

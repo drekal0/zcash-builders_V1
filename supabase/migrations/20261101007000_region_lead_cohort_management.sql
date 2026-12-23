@@ -94,3 +94,6 @@ $$;
 
 revoke execute on function public.update_regional_cohort(text,text,text,text,text,text,date,date,int,text,boolean) from anon, authenticated;
 grant  execute on function public.update_regional_cohort(text,text,text,text,text,text,date,date,int,text,boolean) to authenticated;
+
+
+

@@ -64,26 +64,33 @@ for (let nonce = 0; ; nonce++) {
 
 <h2>Try it</h2>
 <ol>
-  <li>Save the toy miner as <code>toy-miner.mjs</code> and run <code>node toy-miner.mjs</code>. You should see nonce 5544 after 5,545 attempts and a hash starting <code>000061fc</code>. That is far fewer than the 65,536 average, which is the lottery at work.</li>
-  <li>Set <code>bits</code> to 12, then 20, and record the attempts each time. The 20-bit run needs about three million attempts and can take tens of seconds. What does one extra bit do to the expected work?</li>
-  <li>On paper: at 25 seconds per block, how many blocks are mined per day, how much ZEC is issued per day, and how much of it goes to miners? (Check: 3,456 blocks, 1,800 ZEC, 1,440 ZEC — the daily totals match the old 75-second era because the per-block subsidy fell by the same factor of three.)</li>
+  <li>Save the first script as <code>hd.mjs</code> and run <code>node hd.mjs</code>. Expect a BIP-39 seed starting <code>bda85446</code>, a chain code starting <code>9ba0439c</code> and a public key starting <code>02ed6385</code>.</li>
+  <li>Change the path to account 1 (<code>[44, 133, 1]</code>). You should get a chain code starting <code>fa9291b3</code> and a public key starting <code>03fc399e</code>. Both results are published in the <code>bip_0032</code> file of the Zcash test vectors.</li>
+  <li>Change one letter of the passphrase and run it again. What does the result tell you about a forgotten passphrase?</li>
+  <li>Write the full path of the third transparent receiving address of account 2 on Mainnet. (Answer: <code>m/44'/133'/2'/0/2</code>.)</li>
+  <li>Save the second script as <code>orchard-key.mjs</code>, run <code>npm i @noble/hashes@1.8.0</code>, then <code>node orchard-key.mjs</code>. Expect <code>sk_m</code> starting <code>7eee3c10</code> and <code>c_m</code> starting <code>ab8b7a00</code>.</li>
+  <li>Change the personalisation to <code>ZcashIP32Sapling</code> and run it again &mdash; same seed, new tree. You should now get <code>c_m</code> starting <code>d0947c4b</code>. Which of the two shielded trees shares its coin type and account layout with the other? (Both: only the 16-byte personalisation differs.)</li>
 </ol>
 
 <h2>Key takeaways</h2>
 <ul>
-  <li>Mining is a search that is costly to perform and cheap to verify; that cost is what protects history.</li>
-  <li>A Zcash block needs a valid Equihash solution (n = 200, k = 9) and a header hash at or below the target.</li>
-  <li>Zcash adjusts difficulty after every block, aiming for 25-second spacing on Mainnet since NU7 activated on 6 November 2026 (75 seconds before that).</li>
-  <li>The block subsidy (about 0.5208 ZEC since NU7; 1.5625 ZEC before) is split 80% miner, 8% Zcash Community Grants, 12% Coinholder-Controlled Fund, enforced by consensus.</li>
+  <li>BIP-39 encodes entropy as words and stretches them into a seed; Zcash wallets need 24 words to reach the 256 bits of entropy ZIP 32 requires.</li>
+  <li>BIP-32 grows a tree of keys from the seed; hardened levels protect parents from leaks lower down.</li>
+  <li>One seed feeds three independent key trees: transparent (BIP-32/44, HMAC-SHA512) and Sapling and Orchard (ZIP 32, BLAKE2b with a per-protocol personalisation).</li>
+  <li>Zcash's coin type is 133 on Mainnet and 1 on test networks, reused across all three trees.</li>
+  <li>Ironwood (NU6.3) added a new <em>pool</em>, not a new key tree &mdash; the same Orchard keys receive into it, and NU7 did not change derivation either.</li>
+  <li>A seed phrase is every key at once. Never enter a real one anywhere but your wallet.</li>
 </ul>
 
 <h2>Sources &amp; further reading</h2>
 <ul>
-  <li><a href="https://zips.z.cash/protocol/protocol.pdf">Zcash Protocol Specification</a>: sections "Proof of Work", "Difficulty adjustment" and "Calculating Block Subsidy"</li>
-  <li><a href="https://zips.z.cash/zip-0208">ZIP 208: Shorter Block Target Spacing</a></li>
-  <li><a href="https://zips.z.cash/zip-0214">ZIP 214: Consensus rules for a Zcash Development Fund</a> and <a href="https://zips.z.cash/zip-1016">ZIP 1016: Community and Coinholder Funding Model</a></li>
-  <li><a href="https://zips.z.cash/zip-0218">ZIP 218: 25-second Block Target Spacing</a> (draft, NU7)</li>
-  <li><a href="https://eprint.iacr.org/2015/946">Biryukov and Khovratovich, "Equihash: Asymmetric Proof-of-Work Based on the Generalized Birthday Problem"</a></li>
+  <li><a href="https://zips.z.cash/zip-0032">ZIP 32: Shielded Hierarchical Deterministic Wallets</a> (Final)</li>
+  <li><a href="https://zips.z.cash/zip-0229">ZIP 229: Ironwood Shielded Protocol Pool</a> and <a href="https://zips.z.cash/zip-0230">ZIP 230: Version 6 Transaction Format</a> (NU6.3)</li>
+  <li><a href="https://zips.z.cash/zip-0326">ZIP 326: Movement of the Orchard pool to Ironwood</a></li>
+  <li><a href="https://zips.z.cash/zip-0315">ZIP 315: Best Practices for Wallet Implementations</a> (draft; see "Wallet seeds")</li>
+  <li><a href="https://github.com/bitcoin/bips/blob/master/bip-0032.mediawiki">BIP 32</a>, <a href="https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki">BIP 39</a> and <a href="https://github.com/bitcoin/bips/blob/master/bip-0044.mediawiki">BIP 44</a></li>
+  <li><a href="https://github.com/zcash/zcash-test-vectors/blob/master/zcash_test_vectors/transparent/bip_0032.py">Zcash test vectors: transparent BIP 32 derivation</a></li>
+  <li><a href="https://github.com/zcash/orchard/blob/main/src/keys.rs">orchard crate: <code>SpendingKey::from_zip32_seed</code></a></li>
 </ul>`,
   },
   "l-00-07": {
@@ -357,9 +364,45 @@ fee       0.00010000 ZEC   inputs minus outputs; it is never written down</code>
   },
   "l-00-11": {
     title: "Wallets & Key Derivation (BIP-32/39/44)",
-    subtitle: "Derive a tree of keys from one seed with BIP-39, BIP-32 and BIP-44, and see how ZIP 32 extends it to Zcash's shielded keys.",
+    subtitle: "Derive a tree of keys from one seed with BIP-39, BIP-32 and BIP-44, see how ZIP 32 extends it to Zcash's shielded keys, and why Ironwood reuses them.",
     content: `<p>A wallet does not hold coins. The coins are entries on the chain; the wallet holds the keys that can spend them. Modern wallets derive every key they will ever use from a single secret, which you back up once as a list of words.</p>
 <p>This lesson follows that derivation step by step. It explains what a seed phrase backup actually covers, why Zcash wallets use 24 words, and what "account 0" means in the SDKs you will use from Stage 02 onwards.</p>
+<figure style="margin:28px 0">
+<svg viewBox="0 0 720 272" width="100%" height="auto" role="img" aria-label="One seed derives three key trees: transparent, Sapling and Orchard. The Orchard tree feeds both the Orchard pool and the Ironwood pool." style="font-family:system-ui,-apple-system,sans-serif">
+  <defs><marker id="zar" markerWidth="7" markerHeight="7" refX="5.5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="#6b6b80"/></marker></defs>
+  <rect x="280" y="16" width="160" height="46" rx="9" fill="rgba(244,183,40,0.10)" stroke="#f4b728"/>
+  <text x="360" y="37" text-anchor="middle" fill="#f0f0f8" font-size="14" font-weight="600">64-byte seed</text>
+  <text x="360" y="53" text-anchor="middle" fill="#9090a8" font-size="10.5">derived from your 24 words</text>
+  <line x1="360" y1="62" x2="120" y2="104" stroke="#4b4b5e" stroke-width="1.5" marker-end="url(#zar)"/>
+  <line x1="360" y1="62" x2="360" y2="104" stroke="#4b4b5e" stroke-width="1.5" marker-end="url(#zar)"/>
+  <line x1="360" y1="62" x2="600" y2="104" stroke="#4b4b5e" stroke-width="1.5" marker-end="url(#zar)"/>
+  <rect x="30" y="104" width="180" height="48" rx="8" fill="rgba(96,165,250,0.08)" stroke="#60a5fa"/>
+  <text x="120" y="126" text-anchor="middle" fill="#f0f0f8" font-size="13" font-weight="600">Transparent</text>
+  <text x="120" y="142" text-anchor="middle" fill="#9090a8" font-size="10" font-family="monospace">BIP-32 / HMAC-SHA512</text>
+  <rect x="270" y="104" width="180" height="48" rx="8" fill="rgba(74,222,128,0.08)" stroke="#4ade80"/>
+  <text x="360" y="126" text-anchor="middle" fill="#f0f0f8" font-size="13" font-weight="600">Sapling</text>
+  <text x="360" y="142" text-anchor="middle" fill="#9090a8" font-size="10" font-family="monospace">ZIP-32 / BLAKE2b</text>
+  <rect x="510" y="104" width="180" height="48" rx="8" fill="rgba(167,139,250,0.08)" stroke="#a78bfa"/>
+  <text x="600" y="126" text-anchor="middle" fill="#f0f0f8" font-size="13" font-weight="600">Orchard</text>
+  <text x="600" y="142" text-anchor="middle" fill="#9090a8" font-size="10" font-family="monospace">ZIP-32 / BLAKE2b</text>
+  <text x="120" y="174" text-anchor="middle" fill="#c8c8d8" font-size="11" font-family="monospace">m/44'/133'/0'/0/0</text>
+  <text x="360" y="174" text-anchor="middle" fill="#c8c8d8" font-size="11" font-family="monospace">m_Sapling/32'/133'/0'</text>
+  <text x="600" y="174" text-anchor="middle" fill="#c8c8d8" font-size="11" font-family="monospace">m_Orchard/32'/133'/0'</text>
+  <line x1="120" y1="182" x2="120" y2="198" stroke="#4b4b5e" stroke-width="1.5" marker-end="url(#zar)"/>
+  <line x1="360" y1="182" x2="360" y2="198" stroke="#4b4b5e" stroke-width="1.5" marker-end="url(#zar)"/>
+  <line x1="600" y1="182" x2="600" y2="194" stroke="#4b4b5e" stroke-width="1.5" marker-end="url(#zar)"/>
+  <line x1="600" y1="182" x2="600" y2="228" stroke="#4b4b5e" stroke-width="1.5" marker-end="url(#zar)"/>
+  <rect x="45" y="202" width="150" height="26" rx="13" fill="rgba(96,165,250,0.12)" stroke="#60a5fa"/>
+  <text x="120" y="219" text-anchor="middle" fill="#c8c8d8" font-size="11">transparent pool</text>
+  <rect x="285" y="202" width="150" height="26" rx="13" fill="rgba(74,222,128,0.12)" stroke="#4ade80"/>
+  <text x="360" y="219" text-anchor="middle" fill="#c8c8d8" font-size="11">Sapling pool</text>
+  <rect x="510" y="194" width="180" height="24" rx="12" fill="rgba(244,183,40,0.14)" stroke="#f4b728"/>
+  <text x="600" y="210" text-anchor="middle" fill="#f0f0f8" font-size="10.5" font-weight="600">Ironwood pool · current</text>
+  <rect x="510" y="228" width="180" height="24" rx="12" fill="rgba(167,139,250,0.10)" stroke="#6b6b80"/>
+  <text x="600" y="244" text-anchor="middle" fill="#9090a8" font-size="10">Orchard pool · withdraw-only</text>
+</svg>
+<figcaption style="font-size:12.5px;color:#9090a8;text-align:center;margin-top:10px">One seed, three key trees. The Orchard tree feeds two pools &mdash; the legacy Orchard pool (withdrawals only) and the current Ironwood pool &mdash; with the same keys.</figcaption>
+</figure>
 
 <h2>BIP-39: from randomness to a seed phrase</h2>
 <p>BIP-39 turns random bits into words a person can write down. The wallet generates between 128 and 256 bits of randomness (the <strong>entropy</strong>), appends a short checksum, and cuts the result into 11-bit groups. Each group selects one word from a fixed list of 2,048. 128 bits gives 12 words, and 256 bits gives 24.</p>
@@ -415,24 +458,53 @@ console.log('public key :', ecdh.getPublicKey('hex', 'compressed'));</code></pre
 <blockquote>Never type a real seed phrase into a script, a website, a chat or an AI assistant. Whoever sees the phrase controls every key derived from it, on every chain. Practise only with published test vectors or a throwaway Testnet wallet.</blockquote>
 
 <h2>ZIP 32: shielded keys from the same seed</h2>
-<p>Shielded keys are not secp256k1 keys, so BIP-32 cannot produce them. ZIP 32 defines a separate tree for each shielded protocol, rooted in the same seed:</p>
+<p>Shielded keys are not secp256k1 keys, so BIP-32 cannot produce them. ZIP 32 (status: Final) defines a separate <strong>hardened</strong> tree for each shielded protocol, rooted in the very same seed. One backup, three key trees:</p>
 <table>
-  <thead><tr><th>Key tree</th><th>Master key made with</th><th>Account path</th></tr></thead>
+  <thead><tr><th>Key tree</th><th>Master key from the seed</th><th>Account path</th><th>Addresses receive into</th></tr></thead>
   <tbody>
-    <tr><td>Transparent</td><td>HMAC-SHA512, key <code>Bitcoin seed</code></td><td><code>m/44'/133'/account'</code></td></tr>
-    <tr><td>Sapling</td><td>BLAKE2b-512, personalised <code>ZcashIP32Sapling</code></td><td><code>m_Sapling/32'/133'/account'</code></td></tr>
-    <tr><td>Orchard</td><td>BLAKE2b-512, personalised <code>ZcashIP32Orchard</code></td><td><code>m_Orchard/32'/133'/account'</code></td></tr>
+    <tr><td>Transparent</td><td>HMAC-SHA512, key <code>Bitcoin seed</code></td><td><code>m/44'/133'/account'/0/i</code></td><td>the transparent pool (public)</td></tr>
+    <tr><td>Sapling</td><td>BLAKE2b-512, personalised <code>ZcashIP32Sapling</code></td><td><code>m_Sapling/32'/133'/account'</code></td><td>the Sapling pool</td></tr>
+    <tr><td>Orchard</td><td>BLAKE2b-512, personalised <code>ZcashIP32Orchard</code></td><td><code>m_Orchard/32'/133'/account'</code></td><td>the Orchard pool <em>and</em> the Ironwood pool</td></tr>
   </tbody>
 </table>
-<p>What is different from BIP-44:</p>
+<p><strong>Where Ironwood fits.</strong> This is the part people trip on, so it is worth stating plainly: a <em>pool</em> is not a <em>key tree</em>. NU6.3 (block 3,428,143, 28 July 2026) introduced the <strong>Ironwood pool</strong> &mdash; a new value pool of the Orchard protocol, with its own note commitment tree, carried by the v6 transaction format (ZIP 229, ZIP 230). It did <strong>not</strong> add a new key tree, a new address type, or a new backup. The same Orchard keys and the same Unified Address receivers now pay into Ironwood; the legacy Orchard pool is restricted to withdrawals, so every new Orchard-protocol payment lands in Ironwood (ZIP 326). NU7 (November 2026) later changed block timing and fees, and likewise left key derivation untouched. The seed-to-keys story on this page is stable across both upgrades.</p>
+<p>How the shielded trees differ from BIP-44:</p>
 <ul>
-  <li><strong>Purpose is 32.</strong> The coin type and account number are reused, so "account 0" is the same slot in every tree.</li>
-  <li><strong>There is no change level.</strong> ZIP 32 explains that shielded addresses are never publicly visible in transactions, so a separate change address would add nothing.</li>
-  <li><strong>Addresses are diversified.</strong> Instead of one key per address, a shielded account can produce a very large number of addresses (up to 2 to the power 88 for Orchard) that cannot be linked to each other but share one spending key and one viewing key. Scanning the chain costs the same however many you hand out.</li>
-  <li><strong>Orchard derivation is hardened only.</strong></li>
-  <li><strong>Ironwood adds no new tree.</strong> The Ironwood pool uses the Orchard protocol, and the same Orchard keys cover both pools.</li>
+  <li><strong>Purpose is 32, not 44.</strong> The coin type (133) and account number are reused, so "account 0" is the same slot in all three trees.</li>
+  <li><strong>There is no change level.</strong> Shielded addresses never appear publicly in transactions, so a separate change branch would add nothing.</li>
+  <li><strong>Addresses are diversified.</strong> Instead of one key per address, a shielded account can produce an enormous number of unlinkable addresses (up to 2 to the power 88 for Orchard) that all share one spending key and one viewing key. Scanning the chain costs the same however many you hand out.</li>
+  <li><strong>Orchard derivation is hardened only.</strong> There is no public-key ("normal") child derivation for Orchard, so there is no shielded equivalent of a transparent xpub.</li>
 </ul>
-<p>You will not implement this by hand. In the Rust libraries, <code>UnifiedSpendingKey::from_seed</code> in the <code>zcash_keys</code> crate takes a seed and an account number and derives the transparent, Sapling and Orchard keys together. Node's built-in <code>crypto</code> module does not expose BLAKE2b personalisation, which is why the script above stops at the transparent tree. Stage 01 picks up from here with viewing keys and Unified Addresses.</p>
+<h3>Hands-on: fork the Orchard key tree off the seed</h3>
+<p>The transparent script above uses only Node built-ins, which cannot do BLAKE2b with a personalisation string. Add one small library and you can perform the first ZIP 32 step for Orchard &mdash; master key generation &mdash; yourself:</p>
+<pre><code>// orchard-key.mjs — the ZIP 32 Orchard master key, from the same seed.
+// npm i @noble/hashes@1.8.0    then:    node orchard-key.mjs
+import { blake2b } from '@noble/hashes/blake2b';
+
+// Zcash's own 32-byte test seed: 00 01 02 ... 1f
+const seed = Uint8Array.from(Array.from({ length: 32 }, (_, i) =&gt; i));
+const pers = new TextEncoder().encode('ZcashIP32Orchard'); // 16-byte personalisation
+
+// ZIP 32 Orchard master:  I = BLAKE2b-512(personalisation, seed)
+const I = blake2b(seed, { dkLen: 64, personalization: pers });
+const hex = (b) =&gt; Buffer.from(b).toString('hex');
+
+console.log('sk_m (master spending key):', hex(I.slice(0, 32)));
+console.log('c_m  (master chain code)  :', hex(I.slice(32)));</code></pre>
+<p>The left 32 bytes are the Orchard master <strong>spending key</strong>; the right 32 bytes are its chain code. Swap the personalisation to <code>ZcashIP32Sapling</code> and the <em>same seed</em> yields a completely independent Sapling key &mdash; that one string is the entire fork between the two shielded trees.</p>
+<p>This is where a from-scratch script stops. Turning the master key into the account key at <code>m_Orchard/32'/133'/0'</code> uses ZIP 32's hardened child derivation, and turning that into a full viewing key and a diversified address needs Pallas-curve arithmetic. Real wallets call the audited Rust crates for all of it &mdash; for example <code>orchard</code>'s <code>SpendingKey::from_zip32_seed(seed, 133, account)</code>, or <code>UnifiedSpendingKey::from_seed</code> in <code>zcash_keys</code>, which derives the transparent, Sapling and Orchard keys together. Stage 01 picks up from here with viewing keys and Unified Addresses.</p>
+<div class="callout">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f4b728" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:3px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+  <div>
+    <strong style="display:block;margin-bottom:8px;color:#f0f0f8">Four things beginners get wrong</strong>
+    <ul style="margin:0">
+      <li>The seed phrase is not merely "a backup of your wallet" &mdash; it <em>is</em> every key on every tree. Leak it and all funds are spendable; lose it and all are gone.</li>
+      <li>An extended public key (xpub) cannot spend, but it can generate every address and link your activity, so it is privacy-sensitive, not safe to post.</li>
+      <li>"Account 0" is not a transparent-only idea. The account index is one hardened slot shared by the transparent, Sapling and Orchard trees.</li>
+      <li>Ironwood did not give you a new key or a new seed to back up. It is a new pool reached with the Orchard keys you already derived.</li>
+    </ul>
+  </div>
+</div>
 
 <h2>Try it</h2>
 <ol>

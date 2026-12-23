@@ -215,3 +215,6 @@ on conflict (id) do nothing;
 --    update public.profiles set role = 'region_lead' where id = '<lead_user_id>';
 --
 -- 3. The lead now sees only their cohort's applicants and students in the admin panel.
+
+
+

@@ -13,7 +13,7 @@ type Props = { notify: Notify }
 
 const MODES: { id: 'manual' | 'auto'; label: string }[] = [
   { id: 'manual', label: 'Manual' },
-  { id: 'auto',   label: 'Auto (coming soon)' },
+  { id: 'auto',   label: 'Auto (evidence checks)' },
 ]
 
 export default function CohortsTab({ notify }: Props) {
@@ -61,9 +61,9 @@ export default function CohortsTab({ notify }: Props) {
       }}>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--gold)" strokeWidth={1.8} strokeLinecap="round" style={{ flexShrink: 0, marginTop: '1px' }}><circle cx="12" cy="12" r="10" /><path d="M12 16v-4M12 8h.01" /></svg>
         <div style={{ fontSize: '12px', color: 'var(--ink-3)', lineHeight: 1.6 }}>
-          <strong style={{ color: 'var(--ink-2)' }}>Manual</strong> means a mentor reviews every lab submission by hand.
-          <strong style={{ color: 'var(--ink-2)' }}> Auto</strong> (automatic checks) is a later phase —
-          selecting it has <em>no effect yet</em>; submissions still need a manual review.
+          <strong style={{ color: 'var(--ink-2)' }}>Manual</strong> sends every lab submission to a mentor for review.
+          <strong style={{ color: 'var(--ink-2)' }}> Auto</strong> runs the configured evidence checks when a learner submits a lab.
+          Passing checks approve the submission and award its catalog XP. Failed, unsupported, or inconclusive checks stay in the mentor review queue.
         </div>
       </div>
 

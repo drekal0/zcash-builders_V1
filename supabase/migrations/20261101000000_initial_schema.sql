@@ -227,11 +227,34 @@ create policy "Admins can insert achievements"
   on public.achievements for insert with check (public.is_admin());
 
 -- Chat: cohort members can read and write
+drop policy if exists "Cohort members can read chat" on public.chat_messages;
+drop policy if exists "Cohort members can post" on public.chat_messages;
+
 create policy "Cohort members can read chat"
-  on public.chat_messages for select using (auth.uid() is not null);
+  on public.chat_messages for select
+  using (
+    cohort_id is not null
+    and exists (
+      select 1
+      from public.profiles p
+      where p.id = auth.uid()
+        and p.cohort_id = chat_messages.cohort_id
+    )
+  );
 
 create policy "Cohort members can post"
-  on public.chat_messages for insert with check (auth.uid() = user_id);
+  on public.chat_messages for insert
+  with check (
+    auth.uid() = user_id
+    and cohort_id is not null
+    and channel in ('general', 'stage-00', 'stage-01', 'stage-02', 'stage-03', 'labs', 'help', 'showcase')
+    and exists (
+      select 1
+      from public.profiles p
+      where p.id = auth.uid()
+        and p.cohort_id = chat_messages.cohort_id
+    )
+  );
 
 -- Bookmarks: users manage their own
 create policy "Users can manage their own bookmarks"
@@ -245,3 +268,6 @@ create index on public.lab_submissions(status);
 create index on public.applications(status);
 create index on public.applications(cohort_id);
 create index on public.chat_messages(cohort_id, channel, created_at desc);
+
+
+

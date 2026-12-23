@@ -219,6 +219,10 @@ function LessonsSection({ notify, userId }: { notify: Notify; userId: string | n
     e.preventDefault()
     const id = form.id.trim() || suggestId(form.stage)
     if (!form.title.trim()) { notify('Title is required', true); return }
+    if (ALL_LESSON_META.some(lesson => lesson.id === id)) {
+      notify(`${id} is already used by the built-in curriculum. Choose a new stable ID for this custom lesson.`, true)
+      return
+    }
     const client = createClient()
     if (!client) return
     setBusy('create')
@@ -235,6 +239,7 @@ function LessonsSection({ notify, userId }: { notify: Notify; userId: string | n
   }
 
   async function togglePublished(l: CustomLesson) {
+    if (l.published && !window.confirm(`Unpublish “${l.title}”? Learners will no longer see or open it. Existing progress and lesson videos for ${l.id} will be kept and restored if this ID is published again.`)) return
     const client = createClient()
     if (!client) return
     setBusy(`pub:${l.id}`)
@@ -245,7 +250,7 @@ function LessonsSection({ notify, userId }: { notify: Notify; userId: string | n
   }
 
   async function remove(l: CustomLesson) {
-    if (!window.confirm(`Delete custom lesson “${l.title}” (${l.id})?`)) return
+    if (!window.confirm(`Delete custom lesson “${l.title}” (${l.id})? Learner progress and lesson-video records are kept but the lesson will no longer be available. Recreating a lesson with the same ID restores them.`)) return
     const client = createClient()
     if (!client) return
     setBusy(`del:${l.id}`)

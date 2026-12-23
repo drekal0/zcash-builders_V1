@@ -19,8 +19,9 @@ import { createClient } from '@/lib/supabase/client'
 import Sidebar from '@/components/nav/Sidebar'
 import type { Profile } from '@/types'
 import { STAGE_META } from '@/lib/design-tokens'
-import { STAGE_MODULES, TOTAL_LESSONS, TOTAL_LABS, TOTAL_XP } from '@/lib/curriculum/outline'
+import { STAGE_MODULES, TOTAL_LESSONS, TOTAL_LABS, TOTAL_XP, type LessonMeta, type ModuleOutline } from '@/lib/curriculum/outline'
 import { LESSON_MAP, isPublished } from '@/lib/curriculum/lessons'
+import { fetchPublishedCustomLessons, type CustomLessonSummary } from '@/lib/curriculum/custom-lessons'
 
 type View = 'curriculum' | 'tree'
 
@@ -29,6 +30,39 @@ const STAGE_TABS = STAGE_META.map(m => ({
   label: `${m.id} · ${m.name}`,
   color: `var(--stage-${m.id})`,
 }))
+
+function asLessonMeta(lesson: CustomLessonSummary): LessonMeta {
+  return {
+    ...lesson,
+    module: `custom-${lesson.stage}-${lesson.week}`,
+    duration: lesson.duration,
+  }
+}
+
+function modulesWithCustomLessons(stage: string, customLessons: CustomLessonSummary[]): ModuleOutline[] {
+  const modules = STAGE_MODULES[stage] ?? []
+  const stageLessons = customLessons.filter(lesson => lesson.stage === stage && !LESSON_MAP.has(lesson.id))
+  const weeksWithModules = new Set(modules.map(module => module.week))
+  const merged = modules.map(module => ({
+    ...module,
+    lessons: [
+      ...module.lessons,
+      ...stageLessons.filter(lesson => lesson.week === module.week).map(asLessonMeta),
+    ],
+  }))
+  const additionalWeeks = [...new Set(stageLessons.filter(lesson => !weeksWithModules.has(lesson.week)).map(lesson => lesson.week))]
+    .sort((a, b) => a - b)
+    .map(week => ({
+      key: `custom-${stage}-${week}`,
+      stage,
+      week,
+      title: 'Additional lessons',
+      lessons: stageLessons.filter(lesson => lesson.week === week).map(asLessonMeta),
+      lab: null,
+    }))
+
+  return [...merged, ...additionalWeeks].sort((a, b) => a.week - b.week)
+}
 
 // A completion dot / check used by both views.
 function StatusDot({ completed, accent }: { completed: boolean; accent: string }) {
@@ -53,6 +87,7 @@ export default function LearnBrowse({ view }: { view: View }) {
   const [loading, setLoading] = useState(true)
   const [completedIds, setCompletedIds] = useState<Set<string>>(new Set())
   const [activeStage, setActiveStage] = useState('00')
+  const [customLessons, setCustomLessons] = useState<CustomLessonSummary[]>([])
 
   useEffect(() => {
     if (!client) { router.push('/login'); return }
@@ -64,9 +99,10 @@ export default function LearnBrowse({ view }: { view: View }) {
       if (!session) { router.push(`/login?next=/learn/${view === 'tree' ? 'tree' : 'curriculum'}`); return }
       const userId = session.user.id
 
-      const [profileRes, progressRes] = await Promise.all([
+      const [profileRes, progressRes, customLessonsRes] = await Promise.all([
         client.from('profiles').select('*').eq('id', userId).single(),
         client.from('lesson_progress').select('lesson_id').eq('user_id', userId).eq('completed', true),
+        fetchPublishedCustomLessons(client),
       ])
       if (cancelled) return
 
@@ -74,16 +110,21 @@ export default function LearnBrowse({ view }: { view: View }) {
       if (!p || !p.cohort_id) { router.push('/portal'); return }
       setProfile(p)
 
+      const publishedCustom = customLessonsRes.lessons.filter(lesson => !LESSON_MAP.has(lesson.id))
+      setCustomLessons(publishedCustom)
+      const curriculumIds = new Set([...LESSON_MAP.keys(), ...publishedCustom.map(lesson => lesson.id)])
+
       const done = new Set<string>(
         ((progressRes.data ?? []) as { lesson_id: string }[])
           .map(r => r.lesson_id)
-          .filter(id => LESSON_MAP.has(id)),
+          .filter(id => curriculumIds.has(id)),
       )
       setCompletedIds(done)
 
       // Open the stage the builder is currently working through.
       const stages = STAGE_META.map(m => m.id)
-      const resumeStage = stages.find(s => (STAGE_MODULES[s] ?? []).some(m => m.lessons.some(l => isPublished(l.id) && !done.has(l.id))))
+      const resumeStage = stages.find(s => modulesWithCustomLessons(s, publishedCustom)
+        .some(m => m.lessons.some(l => (isPublished(l.id) || publishedCustom.some(custom => custom.id === l.id)) && !done.has(l.id))))
       if (resumeStage) setActiveStage(resumeStage)
 
       setLoading(false)
@@ -104,6 +145,9 @@ export default function LearnBrowse({ view }: { view: View }) {
   )
 
   const completedCount = completedIds.size
+  const customLessonIds = new Set(customLessons.map(lesson => lesson.id))
+  const totalLessons = TOTAL_LESSONS + customLessons.length
+  const totalXp = TOTAL_XP + customLessons.reduce((total, lesson) => total + lesson.xp, 0)
 
   return (
     <>
@@ -144,13 +188,13 @@ export default function LearnBrowse({ view }: { view: View }) {
             {/* progress + view switch */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginTop: '18px' }}>
               <div className="pill" style={{ color: 'var(--ink-3)', borderColor: 'var(--line-2)' }}>
-                <span style={{ color: 'var(--ink-2)', fontWeight: 600 }}>{completedCount}</span>&nbsp;/ {TOTAL_LESSONS} done
+                <span style={{ color: 'var(--ink-2)', fontWeight: 600 }}>{completedCount}</span>&nbsp;/ {totalLessons} done
               </div>
               <div className="pill" style={{ color: 'var(--ink-3)', borderColor: 'var(--line-2)' }}>
                 <span style={{ color: 'var(--ink-2)', fontWeight: 600 }}>{TOTAL_LABS}</span>&nbsp;labs
               </div>
               <div className="pill" style={{ color: 'var(--ink-3)', borderColor: 'var(--line-2)' }}>
-                <span style={{ color: 'var(--gold)', fontWeight: 600 }}>{TOTAL_XP.toLocaleString()}</span>&nbsp;XP
+                <span style={{ color: 'var(--gold)', fontWeight: 600 }}>{totalXp.toLocaleString()}</span>&nbsp;XP
               </div>
 
               <div style={{ flex: 1 }} />
@@ -163,8 +207,8 @@ export default function LearnBrowse({ view }: { view: View }) {
           </div>
 
           {view === 'curriculum'
-            ? <CurriculumView activeStage={activeStage} setActiveStage={setActiveStage} completedIds={completedIds} />
-            : <TreeView completedIds={completedIds} />}
+            ? <CurriculumView activeStage={activeStage} setActiveStage={setActiveStage} completedIds={completedIds} customLessons={customLessons} customLessonIds={customLessonIds} />
+            : <TreeView completedIds={completedIds} customLessons={customLessons} customLessonIds={customLessonIds} />}
         </main>
       </div>
     </>
@@ -182,11 +226,11 @@ function viewTabStyle(active: boolean): React.CSSProperties {
 }
 
 // ── Curriculum view: stage tabs → module cards → lesson rows ──────────────────
-function CurriculumView({ activeStage, setActiveStage, completedIds }: {
-  activeStage: string; setActiveStage: (s: string) => void; completedIds: Set<string>
+function CurriculumView({ activeStage, setActiveStage, completedIds, customLessons, customLessonIds }: {
+  activeStage: string; setActiveStage: (s: string) => void; completedIds: Set<string>; customLessons: CustomLessonSummary[]; customLessonIds: Set<string>
 }) {
   const accent = `var(--stage-${activeStage})`
-  const modules = STAGE_MODULES[activeStage] ?? []
+  const modules = modulesWithCustomLessons(activeStage, customLessons)
 
   return (
     <>
@@ -217,7 +261,7 @@ function CurriculumView({ activeStage, setActiveStage, completedIds }: {
           </div>
           <div style={{ padding: '6px' }}>
             {m.lessons.map((l) => {
-              const published = isPublished(l.id)
+              const published = isPublished(l.id) || customLessonIds.has(l.id)
               const completed = completedIds.has(l.id)
               const body = (
                 <div className="lb-row" style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 12px', borderRadius: '8px', opacity: published ? 1 : 0.5 }}>
@@ -247,12 +291,12 @@ function CurriculumView({ activeStage, setActiveStage, completedIds }: {
 }
 
 // ── Tree view: file-tree of every lesson, grouped by stage → week ─────────────
-function TreeView({ completedIds }: { completedIds: Set<string> }) {
+function TreeView({ completedIds, customLessons, customLessonIds }: { completedIds: Set<string>; customLessons: CustomLessonSummary[]; customLessonIds: Set<string> }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
       {STAGE_META.map(stage => {
         const accent = `var(--stage-${stage.id})`
-        const modules = STAGE_MODULES[stage.id] ?? []
+        const modules = modulesWithCustomLessons(stage.id, customLessons)
         return (
           <section key={stage.id}>
             {/* stage banner */}
@@ -273,7 +317,7 @@ function TreeView({ completedIds }: { completedIds: Set<string> }) {
                 <div style={{ display: 'flex', flexDirection: 'column', paddingLeft: '2px' }}>
                   {m.lessons.map((l, i) => {
                     const last = i === m.lessons.length - 1 && !m.lab
-                    const published = isPublished(l.id)
+                    const published = isPublished(l.id) || customLessonIds.has(l.id)
                     const completed = completedIds.has(l.id)
                     const body = (
                       <div className="lb-tree-item" style={{ display: 'flex', alignItems: 'center', gap: '9px', padding: '7px 8px', borderRadius: '6px', fontSize: '12.5px', color: published ? 'var(--ink-2)' : 'var(--ink-5)', opacity: published ? 1 : 0.6 }}>

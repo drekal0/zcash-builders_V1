@@ -1,10 +1,12 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { STAGE_META } from '@/lib/design-tokens'
 import { STAGE_MODULES, TOTAL_LESSONS, TOTAL_LABS, TOTAL_XP } from '@/lib/curriculum/outline'
-import { isPublished } from '@/lib/curriculum/lessons'
+import { isPublished, LESSON_MAP } from '@/lib/curriculum/lessons'
+import { createClient } from '@/lib/supabase/client'
+import { fetchPublishedCustomLessons, type CustomLessonSummary } from '@/lib/curriculum/custom-lessons'
 
 // ─── Curriculum data ──────────────────────────────────────────────────────────
 // Built from the single source of truth in outline.ts. A lesson is shown as a
@@ -161,13 +163,25 @@ function LabRow({ lab, stageId, locked }: {
 // ─── Main page ────────────────────────────────────────────────────────────────
 export default function LearnPage() {
   const [activeStage, setActiveStage] = useState('00')
+  const [customLessons, setCustomLessons] = useState<CustomLessonSummary[]>([])
+
+  useEffect(() => {
+    const client = createClient()
+    if (!client) return
+    let cancelled = false
+    fetchPublishedCustomLessons(client).then(({ lessons, error }) => {
+      if (!cancelled && !error) setCustomLessons(lessons.filter(lesson => !LESSON_MAP.has(lesson.id)))
+    })
+    return () => { cancelled = true }
+  }, [])
 
   const stageData = CURRICULUM.find(s => s.stage === activeStage)!
   const meta = STAGE_META.find(m => m.id === activeStage)!
   const accent = `var(--stage-${activeStage})`
-
-  const totalLessons = TOTAL_LESSONS
-  const totalXP = TOTAL_XP
+  const stageCustomLessons = customLessons.filter(lesson => lesson.stage === activeStage)
+  const customWeeks = [...new Set(stageCustomLessons.map(lesson => lesson.week))].sort((a, b) => a - b)
+  const totalLessons = TOTAL_LESSONS + customLessons.length
+  const totalXP = TOTAL_XP + customLessons.reduce((total, lesson) => total + lesson.xp, 0)
 
   return (
     <div className="page-public" style={{ background: 'var(--bg)' }}>
@@ -266,7 +280,10 @@ export default function LearnPage() {
                   color: active ? tab.color : 'var(--ink-4)',
                   background: active ? 'var(--bg-4)' : 'transparent',
                   borderBottom: active ? `2px solid ${tab.color}` : '2px solid transparent',
+                  minWidth: 0,
                   whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
                 }}
               >
                 {tab.label}
@@ -337,6 +354,25 @@ export default function LearnPage() {
               {week.lab && (
                 <LabRow lab={week.lab} stageId={activeStage} locked={false} />
               )}
+            </div>
+          ))}
+
+          {customWeeks.map(week => (
+            <div key={`custom-${activeStage}-${week}`} style={{ borderTop: '1px solid var(--line)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '14px 24px 10px', background: 'var(--bg-2)' }}>
+                <span className="pill" style={{ color: 'var(--ink-4)', borderColor: 'var(--line-2)' }}>Week {week}</span>
+                <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--ink-3)' }}>Additional published lessons</span>
+              </div>
+              <div style={{ padding: '4px 8px' }}>
+                {stageCustomLessons.filter(lesson => lesson.week === week).map((lesson, index) => (
+                  <LessonRow
+                    key={lesson.id}
+                    lesson={{ ...lesson, published: true }}
+                    index={index}
+                    stageId={activeStage}
+                  />
+                ))}
+              </div>
             </div>
           ))}
 

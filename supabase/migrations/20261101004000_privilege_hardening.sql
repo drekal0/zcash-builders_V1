@@ -105,3 +105,6 @@ drop trigger if exists guard_lab_submission_review on public.lab_submissions;
 create trigger guard_lab_submission_review
   before insert or update on public.lab_submissions
   for each row execute function public.guard_lab_submission_review();
+
+
+

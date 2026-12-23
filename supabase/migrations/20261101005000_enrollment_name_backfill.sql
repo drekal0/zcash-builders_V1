@@ -121,3 +121,6 @@ where u.id = p.id
   and a.status = 'accepted'
   and (p.name is null or trim(p.name) = '')
   and a.name is not null and trim(a.name) <> '';
+
+
+

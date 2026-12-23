@@ -572,8 +572,9 @@ docker compose --env-file .env.testnet up -d</code></pre>
   },
   "l-02-14": {
     title: "Deploying to Production",
-    subtitle: "Plan a Mainnet deployment of the Z3 stack: sizing, sync, backups, monitoring, upgrades, and what beta software means for real funds.",
+    subtitle: "Learn production operations for later; practise the course deployment on testnet or regtest without real funds.",
     content: `<p>Moving from regtest to Mainnet changes very little in your code and almost everything around it. Blocks now come from a network you do not control, the chain takes days to sync, the node software stops working if you neglect it, and the coins are real. This lesson is the operations plan that sits beside your gateway.</p>
+<p><strong>For this programme, a Mainnet deployment is not required.</strong> Complete the hands-on exercise on regtest, or use Testnet with valueless test coins for a public demo. The Mainnet steps below are reference material for a future deployment; do not buy or send real ZEC for coursework.</p>
 <p>It follows the Z3 stack you already run. The Z3 README has a "Running in production" section written for this step; read it in full before you deploy. This lesson explains the decisions it asks you to make.</p>
 
 <h2>Be honest about maturity first</h2>

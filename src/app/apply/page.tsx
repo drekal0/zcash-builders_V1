@@ -2,9 +2,10 @@
 
 export const dynamic = 'force-dynamic'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import { REGION_LABELS, type Region } from '@/types'
 
 const ZcashLogo = () => (
   <svg width="32" height="32" viewBox="0 0 1080 1080" xmlns="http://www.w3.org/2000/svg">
@@ -30,15 +31,61 @@ interface FormData {
   motivation: string
 }
 
-export default function ApplyPage() {
-  
+interface PublicCohort {
+  id: string
+  name: string
+  region: string | null
+  description: string | null
+}
 
+function regionName(region: string | null) {
+  return region ? REGION_LABELS[region as Region] ?? region : ''
+}
+
+async function fetchOpenCohorts(): Promise<{ cohorts: PublicCohort[]; error: string }> {
+  const client = createClient()
+  if (!client) return { cohorts: [], error: 'Service not available. Please try again later.' }
+
+  const { data, error } = await client
+    .from('cohorts')
+    .select('id, name, region, description')
+    .eq('is_public', true)
+    .eq('status', 'open')
+    .order('name')
+
+  if (error) return { cohorts: [], error: 'We could not load open cohorts. Please refresh the page and try again.' }
+  return { cohorts: data ?? [], error: '' }
+}
+
+export default function ApplyPage() {
   const [form, setForm] = useState<FormData>({
     name: '', email: '', github: '', country: '', background: '', motivation: '',
   })
   const [loading, setLoading]   = useState(false)
   const [error, setError]       = useState('')
+  const [cohorts, setCohorts] = useState<PublicCohort[]>([])
+  const [cohortsLoading, setCohortsLoading] = useState(true)
+  const [cohortsError, setCohortsError] = useState('')
+  const [selectedCohortId, setSelectedCohortId] = useState('')
+  const [submittedCohortName, setSubmittedCohortName] = useState('')
   const [submitted, setSubmitted] = useState(false)
+  const errorRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (error) errorRef.current?.focus()
+  }, [error])
+
+  useEffect(() => {
+    let active = true
+    void fetchOpenCohorts().then(result => {
+      if (!active) return
+      setCohorts(result.cohorts)
+      setCohortsError(result.error)
+      setSelectedCohortId(result.cohorts.length === 1 ? result.cohorts[0].id : '')
+      setCohortsLoading(false)
+    })
+    return () => { active = false }
+  }, [])
 
   function update(field: keyof FormData, value: string) {
     setForm(prev => ({ ...prev, [field]: value }))
@@ -49,41 +96,66 @@ export default function ApplyPage() {
     e.preventDefault()
     setError('')
 
-    if (!form.name.trim())       return setError('Please enter your full name.')
-    if (!form.email.trim())      return setError('Please enter your email.')
-    if (!form.background)        return setError('Please select your primary language.')
-    if (form.motivation.trim().length < 50) return setError('Please tell us a bit more about your motivation (at least 50 characters).')
+    if (loading) return
+    if (form.name.trim().length < 2 || form.name.trim().length > 100) return setError('Your name must be between 2 and 100 characters.')
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()) || form.email.trim().length > 254) return setError('Enter a valid email address (maximum 254 characters).')
+    if (form.github.trim().length > 100) return setError('GitHub username or URL must be 100 characters or fewer.')
+    if (form.country.trim().length > 100) return setError('Country must be 100 characters or fewer.')
+    if (!selectedCohortId)      return setError('Please choose a cohort that is accepting applications.')
+    if (!backgrounds.some(option => option.value === form.background)) return setError('Please select a listed primary language.')
+    if (form.motivation.trim().length > 2000) return setError('Motivation must be 2,000 characters or fewer.')
 
     setLoading(true)
 
     const client = createClient()
     if (!client) { setError('Service not available. Please try again later.'); setLoading(false); return; }
 
-    const { error } = await client
-      .from('applications')
-      .insert({
-        name:       form.name.trim(),
-        email:      form.email.trim().toLowerCase(),
-        github:     form.github.trim() || null,
-        country:    form.country.trim() || null,
-        background: form.background,
-        motivation: form.motivation.trim(),
-        cohort_id:  'cohort-01',
-        status:     'pending',
-      })
+    const { data: currentCohort, error: cohortCheckError } = await client
+      .from('cohorts')
+      .select('id, name')
+      .eq('id', selectedCohortId)
+      .eq('is_public', true)
+      .eq('status', 'open')
+      .maybeSingle()
 
-    if (error) {
-      // Duplicate email
-      if (error.code === '23505') {
-        setError('This email has already been used to apply. Check your inbox for a confirmation.')
-      } else {
-        setError('Something went wrong. Please try again.')
-        console.error(error)
-      }
+    if (cohortCheckError) {
+      setError('We could not verify that cohort is still open. Please try again.')
       setLoading(false)
       return
     }
 
+    if (!currentCohort) {
+      const latest = await fetchOpenCohorts()
+      setCohorts(latest.cohorts)
+      setCohortsError(latest.error)
+      setSelectedCohortId(latest.cohorts.length === 1 ? latest.cohorts[0].id : '')
+      setError(latest.error
+        ? 'The cohort list could not be refreshed, so your application was not submitted. Please refresh and try again.'
+        : latest.cohorts.length > 0
+          ? 'That cohort is no longer accepting applications. The available cohort list has been refreshed; review it and submit again.'
+          : 'That cohort is no longer accepting applications, and no other public cohorts are open right now.')
+      setLoading(false)
+      return
+    }
+
+    const response = await fetch('/api/applications', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        name: form.name.trim(), email: form.email.trim().toLowerCase(),
+        github: form.github.trim(), country: form.country.trim(),
+        background: form.background, motivation: form.motivation.trim(), cohortId: selectedCohortId,
+      }),
+    })
+    const result = await response.json().catch(() => ({}))
+
+    if (!response.ok) {
+      setError(result.error ?? 'Something went wrong. Please try again.')
+      setLoading(false)
+      return
+    }
+
+    setSubmittedCohortName(currentCohort.name)
     setSubmitted(true)
     setLoading(false)
   }
@@ -124,10 +196,13 @@ export default function ApplyPage() {
             Application received
           </div>
           <div style={{ fontSize: '14px', color: 'var(--ink-3)', lineHeight: 1.7, maxWidth: '380px' }}>
-            Thanks <strong style={{ color: 'var(--ink-2)' }}>{form.name.split(' ')[0]}</strong> — we have your application for Cohort 01. We review applications on a rolling basis and will email you at <strong style={{ color: 'var(--ink-2)' }}>{form.email}</strong> with a decision.
+            Thanks <strong style={{ color: 'var(--ink-2)' }}>{form.name.split(' ')[0]}</strong> — we have your application for <strong style={{ color: 'var(--ink-2)' }}>{submittedCohortName}</strong>. Sign in with <strong style={{ color: 'var(--ink-2)' }}>{form.email}</strong> any time to see whether it is pending, accepted, waitlisted, or rejected.
           </div>
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', justifyContent: 'center', marginTop: '8px' }}>
-            <Link href="/learn" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '11px 20px', background: 'var(--gold)', color: '#000', fontWeight: 600, fontSize: '13px', borderRadius: '8px', minHeight: '44px' }}>
+            <Link href="/application-status" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '11px 20px', background: 'var(--gold)', color: '#000', fontWeight: 600, fontSize: '13px', borderRadius: '8px', minHeight: '44px' }}>
+              Check application status
+            </Link>
+            <Link href="/learn" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '11px 20px', border: '1px solid var(--line-2)', color: 'var(--ink-3)', fontSize: '13px', borderRadius: '8px', minHeight: '44px' }}>
               Browse curriculum
             </Link>
             <Link href="/" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '11px 20px', border: '1px solid var(--line-2)', color: 'var(--ink-3)', fontSize: '13px', borderRadius: '8px', minHeight: '44px' }}>
@@ -153,13 +228,13 @@ export default function ApplyPage() {
           </Link>
 
           <div style={{ fontFamily: 'var(--mono)', fontSize: '10px', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--gold)', marginBottom: '10px' }}>
-            Cohort 01 · November 2026 · Open applications
+            {cohortsLoading ? 'Loading open cohorts…' : cohortsError ? 'Cohorts unavailable' : cohorts.length > 0 ? `${cohorts.length} public cohort${cohorts.length === 1 ? '' : 's'} accepting applications` : 'Applications currently closed'}
           </div>
           <h1 style={{ fontFamily: 'var(--serif)', fontSize: 'clamp(28px,4vw,42px)', letterSpacing: '-0.025em', marginBottom: '10px' }}>
             Apply to Zcash <em style={{ fontStyle: 'italic', color: 'var(--gold)' }}>Builders</em>
           </h1>
           <p style={{ fontSize: '14px', color: 'var(--ink-3)', lineHeight: 1.7 }}>
-            8 weeks · Free · Fully remote. We welcome developers at all levels — you don't need blockchain experience, just programming experience and genuine curiosity about privacy technology.
+            8 weeks · Free · Fully remote. We welcome developers at all levels — you don&apos;t need blockchain experience, just programming experience and genuine curiosity about privacy technology.
           </p>
         </div>
 
@@ -170,18 +245,59 @@ export default function ApplyPage() {
             ✓ &nbsp;Some programming experience (any language)<br/>
             ✓ &nbsp;About 5 hours per week for 8 weeks<br/>
             ✓ &nbsp;A GitHub account<br/>
-            ✓ &nbsp;~$5–10 in ZEC for the final mainnet deployment (Week 8 only)
+            ✓ &nbsp;No real ZEC required — final project demos run on testnet or local regtest
           </div>
         </div>
 
         {/* Form */}
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
 
+          {/* Cohort */}
+          <div>
+            {cohorts.length === 1
+              ? <div style={labelStyle}>Selected cohort</div>
+              : cohorts.length > 1
+                ? <label htmlFor="application-cohort" style={labelStyle}>Choose a cohort *</label>
+                : <div style={labelStyle}>Cohort availability</div>}
+            {cohortsLoading ? (
+              <div role="status" aria-live="polite" style={{ fontSize: '13px', color: 'var(--ink-3)', padding: '12px 14px', background: 'var(--bg-3)', border: '1px solid var(--line-2)', borderRadius: '8px' }}>Loading public cohorts…</div>
+            ) : cohortsError ? (
+              <div role="alert" style={{ fontSize: '13px', color: 'var(--red)', background: 'var(--red-faint)', border: '1px solid var(--red-dim)', padding: '12px 14px', borderRadius: '8px' }}>{cohortsError}</div>
+            ) : cohorts.length === 0 ? (
+              <div role="status" style={{ fontSize: '13px', color: 'var(--ink-3)', padding: '12px 14px', background: 'var(--bg-3)', border: '1px solid var(--line-2)', borderRadius: '8px' }}>There are no public cohorts accepting applications right now. Please check back later.</div>
+            ) : cohorts.length === 1 ? (
+              <div aria-live="polite" style={{ padding: '12px 14px', background: 'var(--bg-3)', border: '1px solid var(--line-2)', borderRadius: '8px' }}>
+                <div style={{ fontSize: '14px', color: 'var(--ink-2)', fontWeight: 600 }}>{cohorts[0].name}{cohorts[0].region ? ` · ${regionName(cohorts[0].region)}` : ''}</div>
+                {cohorts[0].description && <div style={{ fontSize: '12px', color: 'var(--ink-4)', marginTop: '4px', lineHeight: 1.5 }}>{cohorts[0].description}</div>}
+                <div style={{ fontSize: '11px', color: 'var(--ink-4)', marginTop: '6px' }}>Selected automatically because it is the only public cohort accepting applications.</div>
+              </div>
+            ) : (
+              <>
+                <select
+                  id="application-cohort"
+                  value={selectedCohortId}
+                  onChange={e => { setSelectedCohortId(e.target.value); setError('') }}
+                  required
+                  style={inputStyle}
+                  onFocus={e => e.target.style.borderColor = 'var(--gold)'}
+                  onBlur={e => e.target.style.borderColor = 'var(--line-2)'}
+                >
+                  <option value="" disabled>Select a cohort</option>
+                  {cohorts.map(cohort => <option key={cohort.id} value={cohort.id}>{cohort.name}{cohort.region ? ` · ${regionName(cohort.region)}` : ''}</option>)}
+                </select>
+                {cohorts.find(cohort => cohort.id === selectedCohortId)?.description && (
+                  <div style={{ fontSize: '12px', color: 'var(--ink-4)', marginTop: '6px', lineHeight: 1.5 }}>{cohorts.find(cohort => cohort.id === selectedCohortId)?.description}</div>
+                )}
+              </>
+            )}
+          </div>
+
           {/* Name + Email */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
             <div>
-              <label style={labelStyle}>Full Name *</label>
+              <label htmlFor="application-name" style={labelStyle}>Full Name *</label>
               <input
+                id="application-name"
                 type="text"
                 value={form.name}
                 onChange={e => update('name', e.target.value)}
@@ -193,8 +309,9 @@ export default function ApplyPage() {
               />
             </div>
             <div>
-              <label style={labelStyle}>Email *</label>
+              <label htmlFor="application-email" style={labelStyle}>Email *</label>
               <input
+                id="application-email"
                 type="email"
                 value={form.email}
                 onChange={e => update('email', e.target.value)}
@@ -210,8 +327,9 @@ export default function ApplyPage() {
           {/* GitHub + Country */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
             <div>
-              <label style={labelStyle}>GitHub Username</label>
+              <label htmlFor="application-github" style={labelStyle}>GitHub Username</label>
               <input
+                id="application-github"
                 type="text"
                 value={form.github}
                 onChange={e => update('github', e.target.value)}
@@ -222,8 +340,9 @@ export default function ApplyPage() {
               />
             </div>
             <div>
-              <label style={labelStyle}>Country</label>
+              <label htmlFor="application-country" style={labelStyle}>Country</label>
               <input
+                id="application-country"
                 type="text"
                 value={form.country}
                 onChange={e => update('country', e.target.value)}
@@ -236,14 +355,16 @@ export default function ApplyPage() {
           </div>
 
           {/* Primary language */}
-          <div>
-            <label style={labelStyle}>Primary Programming Language *</label>
+          <fieldset style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+            <legend style={labelStyle}>Primary Programming Language *</legend>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '8px' }}>
               {backgrounds.map(bg => (
                 <button
                   key={bg.value}
+                  className="apply-language-button"
                   type="button"
                   onClick={() => update('background', bg.value)}
+                  aria-pressed={form.background === bg.value}
                   style={{
                     padding: '10px 14px',
                     borderRadius: '8px',
@@ -263,46 +384,50 @@ export default function ApplyPage() {
                 </button>
               ))}
             </div>
-          </div>
+          </fieldset>
 
           {/* Motivation */}
           <div>
-            <label style={labelStyle}>Why do you want to build on Zcash? *</label>
+            <label htmlFor="application-motivation" style={labelStyle}>Why do you want to build on Zcash? *</label>
             <textarea
+              id="application-motivation"
               value={form.motivation}
               onChange={e => update('motivation', e.target.value)}
-              placeholder="Tell us what you want to build, why privacy matters to you, and what you hope to get out of the program. No minimum length — just be genuine."
+              placeholder="Tell us what you want to build, why privacy matters to you, and what you hope to get out of the program (at least 50 characters)."
+              required
+              minLength={50}
+              aria-describedby="motivation-count"
               rows={5}
               style={{ ...inputStyle, minHeight: '140px', resize: 'vertical', lineHeight: 1.6 }}
               onFocus={e => e.target.style.borderColor = 'var(--gold)'}
               onBlur={e => e.target.style.borderColor = 'var(--line-2)'}
             />
-            <div style={{ fontFamily: 'var(--mono)', fontSize: '10px', color: 'var(--ink-5)', marginTop: '5px' }}>
+            <div id="motivation-count" style={{ fontFamily: 'var(--mono)', fontSize: '10px', color: 'var(--ink-5)', marginTop: '5px' }}>
               {form.motivation.length} characters
             </div>
           </div>
 
           {/* Error */}
           {error && (
-            <div style={{ fontFamily: 'var(--mono)', fontSize: '11px', color: 'var(--red)', background: 'var(--red-faint)', border: '1px solid var(--red-dim)', padding: '12px 14px', borderRadius: '8px' }}>
-              {error}
+            <div ref={errorRef} id="application-error" role="alert" aria-atomic="true" tabIndex={-1} style={{ fontFamily: 'var(--mono)', fontSize: '11px', color: 'var(--red)', background: 'var(--red-faint)', border: '1px solid var(--red-dim)', padding: '12px 14px', borderRadius: '8px' }}>
+              {error}{error.startsWith('An application already exists') && <> <Link href="/application-status" style={{ color: 'var(--gold)', textDecoration: 'underline' }}>Check its status</Link>.</>}
             </div>
           )}
 
           {/* Submit */}
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || cohortsLoading || !!cohortsError || cohorts.length === 0 || !selectedCohortId}
             style={{
               width: '100%',
               padding: '14px',
-              background: loading ? 'var(--gold-dim)' : 'var(--gold)',
+              background: loading || cohortsLoading || !!cohortsError || cohorts.length === 0 || !selectedCohortId ? 'var(--gold-dim)' : 'var(--gold)',
               color: '#000',
               fontWeight: 700,
               fontSize: '15px',
               border: 'none',
               borderRadius: '8px',
-              cursor: loading ? 'not-allowed' : 'pointer',
+              cursor: loading || cohortsLoading || !!cohortsError || cohorts.length === 0 || !selectedCohortId ? 'not-allowed' : 'pointer',
               transition: 'background 0.2s',
               minHeight: '50px',
               display: 'flex',
@@ -334,6 +459,7 @@ export default function ApplyPage() {
       <style>{`
         @keyframes spin { to { transform: rotate(360deg); } }
         textarea:focus { border-color: var(--gold) !important; outline: none; }
+        .apply-language-button:focus-visible, #application-error:focus { outline: 2px solid var(--gold); outline-offset: 3px; }
       `}</style>
     </main>
   )

@@ -12,7 +12,7 @@
 --   • an 'app.auto_review' flag honoured by the lab-submissions guard, so that
 --     RPC may write the review fields while students still cannot.
 --
--- Apply AFTER supabase-privilege-hardening.sql and supabase-xp-server-side.sql
+-- Follows privilege hardening and server-authoritative XP migrations.
 -- (it extends the lab guard those files rely on). Richer auto-grading (tests,
 -- rubrics) is a later phase. Run once in the SQL Editor; re-running is safe.
 
@@ -40,7 +40,7 @@ insert into public.lab_catalog (id, stage, xp) values
 on conflict (id) do update set stage = excluded.stage, xp = excluded.xp;
 
 -- ── 2. Lab-submissions guard: honour the auto-review flag ─────────────────────
--- Supersedes the version from supabase-privilege-hardening.sql. Mentors/admins
+-- Supersedes the earlier guarded version. Mentors/admins
 -- review by hand as before; in addition, the apply_lab_auto_review() RPC may set
 -- the review fields while it holds the transaction-local 'app.auto_review' flag.
 -- Students still cannot touch status (beyond 'submitted'), xp_awarded, etc.
@@ -153,3 +153,6 @@ $$;
 -- Only the service role (the Edge Function) may apply auto-review decisions.
 revoke all on function public.apply_lab_auto_review(uuid, boolean, text) from public, anon, authenticated;
 grant execute on function public.apply_lab_auto_review(uuid, boolean, text) to service_role;
+
+
+

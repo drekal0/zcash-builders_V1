@@ -15,9 +15,8 @@
 --     the tables and access rules exist now.
 --
 -- It is additive (new columns/tables/functions) and safe to apply while the app
--- runs. APPLY ORDER for the security set: 1) supabase-privilege-hardening.sql
--- 2) supabase-xp-server-side.sql 3) THIS FILE. This file finalises the profiles
--- guard trigger, so it must be applied last. Re-running is safe.
+-- runs. The migration sequence creates this schema extension before the later
+-- privilege-hardening and XP migrations update its policies and trigger.
 
 -- ── 1. Primary admin flag ─────────────────────────────────────────────────────
 -- (The owner is made primary admin in section 5, after the guard that governs
@@ -268,3 +267,6 @@ grant execute on function public.set_admin_role(uuid, text)               to aut
 grant execute on function public.grant_admin_capability(uuid, text)       to authenticated;
 grant execute on function public.revoke_admin_capability(uuid, text)      to authenticated;
 grant execute on function public.set_cohort_lab_review_mode(text, text)   to authenticated;
+
+
+

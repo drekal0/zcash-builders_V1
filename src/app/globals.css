@@ -26,6 +26,9 @@
   --red-faint:    rgba(248,113,113,0.08);
   --red-dim:      rgba(248,113,113,0.3);
   --blue:         #63b4ff;
+  --blue-faint:   rgba(99,180,255,0.08);
+  --blue-dim:     rgba(99,180,255,0.3);
+  --overlay:      rgba(0,0,0,0.7);
   --purple:       #c084fc;
   --serif: "Instrument Serif","Times New Roman",serif;
   --sans:  "Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
