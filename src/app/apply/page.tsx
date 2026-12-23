@@ -70,6 +70,9 @@ export default function ApplyPage() {
   const [selectedCohortId, setSelectedCohortId] = useState('')
   const [submittedCohortName, setSubmittedCohortName] = useState('')
   const [submitted, setSubmitted] = useState(false)
+  const [authLoading, setAuthLoading] = useState(true)
+  const [signedInEmail, setSignedInEmail] = useState('')
+  const [githubAccount, setGithubAccount] = useState(false)
   const [turnstileToken, setTurnstileToken] = useState('')
   const [turnstileResetSignal, setTurnstileResetSignal] = useState(0)
   const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
@@ -87,6 +90,40 @@ export default function ApplyPage() {
   useEffect(() => {
     if (error) errorRef.current?.focus()
   }, [error])
+
+  useEffect(() => {
+    let active = true
+    const client = createClient()
+    const userRequest = client
+      ? client.auth.getUser()
+      : Promise.resolve({ data: { user: null } })
+
+    void userRequest.then(({ data: { user } }) => {
+      if (!active) return
+      if (user) {
+        const githubIdentity = user.identities?.find(identity => identity.provider === 'github')
+        const metadata = (githubIdentity?.identity_data ?? user.user_metadata) as Record<string, unknown>
+        const displayName = [metadata.full_name, metadata.name]
+          .find((value): value is string => typeof value === 'string' && value.trim().length > 0)
+        const githubUsername = [metadata.user_name, metadata.preferred_username, metadata.login]
+          .find((value): value is string => typeof value === 'string' && value.trim().length > 0)
+
+        setSignedInEmail(user.email ?? '')
+        setGithubAccount(!!githubIdentity)
+        setForm(current => ({
+          ...current,
+          name: current.name || displayName?.trim() || '',
+          email: current.email || user.email || '',
+          github: current.github || githubUsername?.trim() || '',
+        }))
+      }
+      setAuthLoading(false)
+    }).catch(() => {
+      if (active) setAuthLoading(false)
+    })
+
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -278,6 +315,23 @@ export default function ApplyPage() {
 
         {/* Form */}
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+
+          <div style={{ padding: '14px 16px', background: 'var(--bg-2)', border: '1px solid var(--line-2)', borderRadius: '8px', fontSize: '13px', color: 'var(--ink-2)', lineHeight: 1.6 }}>
+            {authLoading ? (
+              <span role="status">Checking your sign-in…</span>
+            ) : signedInEmail ? (
+              <>
+                {githubAccount ? 'Signed in with GitHub' : 'Signed in'} as <strong>{signedInEmail}</strong>. Use this email on your application so the team lead can enroll this account when they accept you.
+              </>
+            ) : (
+              <>
+                Already have a GitHub account?{' '}
+                <Link href="/login?next=/apply" style={{ color: 'var(--gold)', textDecoration: 'underline', textUnderlineOffset: '3px' }}>
+                  Sign in with GitHub to prefill your application
+                </Link>.
+              </>
+            )}
+          </div>
 
           {/* Cohort */}
           <div>
