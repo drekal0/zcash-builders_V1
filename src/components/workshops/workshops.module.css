@@ -1,0 +1,25 @@
+/* Public workshop pages, on top of quick-starts.module.css. */
+
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--sp-4);
+  margin-top: var(--sp-8);
+}
+.filters label { display: block; margin-bottom: 6px; color: var(--ink-3); font-size: 13px; }
+.filters select {
+  width: 100%;
+  min-height: var(--touch-min);
+  padding: 0 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--bg-2);
+  color: var(--ink);
+  font-size: 14px;
+}
+.filters select:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.empty { margin-top: var(--sp-8); color: var(--ink-2); font-size: 15px; line-height: 1.6; }
+.description { white-space: pre-wrap; overflow-wrap: anywhere; }
+.schedule { margin-top: var(--sp-4); }
+.action { min-height: var(--touch-min); margin-top: var(--sp-5); padding: 0 20px; }
+.error { margin-top: var(--sp-4); color: var(--red); font-size: 14px; line-height: 1.6; }

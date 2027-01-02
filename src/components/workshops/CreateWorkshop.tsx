@@ -56,7 +56,7 @@ function ProgramCard({ program, chosen, onChoose }: { program: ProgramDefinition
 export default function CreateWorkshop({ userId, region, onCreated }: {
   userId: string
   region?: string | null
-  onCreated: (cohortId: string) => void
+  onCreated: (cohortId: string, usesInvites: boolean) => void
 }) {
   const [step, setStep] = useState(0)
   const [mine, setMine] = useState<ProgramDefinition[]>([])
@@ -66,6 +66,7 @@ export default function CreateWorkshop({ userId, region, onCreated }: {
     name: '', region: region && region in REGION_LABELS ? region : 'west-africa', language: 'en', timezone: deviceZone(),
     start: '', end: '', seats: '30', description: '', website: '',
   })
+  const [joinMethod, setJoinMethod] = useState<'application' | 'invite'>('application')
   const [openNow, setOpenNow] = useState(true)
   const [isPublic, setIsPublic] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -135,12 +136,13 @@ export default function CreateWorkshop({ userId, region, onCreated }: {
       p_max_students: form.seats ? Number(form.seats) : null,
       p_program_id: base.id,
       p_sessions: chosenSessions,
-      p_status: openNow ? 'open' : 'upcoming',
+      p_status: openNow || joinMethod === 'invite' ? 'open' : 'upcoming',
       p_is_public: isPublic,
+      ...(joinMethod === 'invite' && { p_join_method: 'invite' }),
     })
     setSaving(false)
     if (failed || !data?.ok) return setError(data?.message ?? 'Could not create the workshop. Nothing was saved. Try again.')
-    onCreated(id)
+    onCreated(id, joinMethod === 'invite')
   }
 
   const bind = (field: keyof typeof form) => ({
@@ -239,11 +241,23 @@ export default function CreateWorkshop({ userId, region, onCreated }: {
             {form.description.trim() && <p style={{ fontSize: '13px', color: 'var(--ink-2)', margin: '10px 0 0', lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{form.description.trim()}</p>}
           </div>
           <WorkshopSchedule program={program} startDate={form.start} timeZone={form.timezone} />
-          <fieldset style={{ border: 'none', margin: '20px 0 0', padding: 0, display: 'flex', flexDirection: 'column' }}>
+          <fieldset style={{ border: 'none', margin: '24px 0 0', padding: 0 }}>
+            <legend style={{ fontSize: '14px', fontWeight: 600, padding: 0, marginBottom: '6px' }}>How do people join?</legend>
             {([
-              ['Take applications as soon as I publish', openNow, setOpenNow],
-              ['Show it on the application form while it is open', isPublic, setIsPublic],
-            ] as const).map(([label, checked, set]) => (
+              ['application', 'They apply', 'You read each application and decide who joins.'],
+              ['invite', 'With an invite link', 'Anyone you give the link to joins straight away. You create it after you publish.'],
+            ] as const).map(([id, label, hint]) => (
+              <label key={id} style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', padding: '8px 0', fontSize: '13px', color: 'var(--ink-2)', lineHeight: 1.5 }}>
+                <input type="radio" name="join-method" value={id} checked={joinMethod === id} onChange={() => setJoinMethod(id)} style={{ marginTop: '3px' }} />
+                <span>{label}<span style={{ display: 'block', fontSize: '12px', color: 'var(--ink-3)' }}>{hint}</span></span>
+              </label>
+            ))}
+          </fieldset>
+          <fieldset style={{ border: 'none', margin: '12px 0 0', padding: 0, display: 'flex', flexDirection: 'column' }}>
+            {([
+              ...(joinMethod === 'application' ? [['Take applications as soon as I publish', openNow, setOpenNow] as const] : []),
+              ['Show it on the public workshops page, with my name as the host', isPublic, setIsPublic] as const,
+            ]).map(([label, checked, set]) => (
               <label key={label} style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: 'var(--ink-2)', minHeight: 'var(--touch-min)' }}>
                 <input type="checkbox" checked={checked} onChange={e => set(e.target.checked)} /> {label}
               </label>

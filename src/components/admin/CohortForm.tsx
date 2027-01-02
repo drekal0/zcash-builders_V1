@@ -68,6 +68,8 @@ export default function CohortForm({ cohort, organizerId, programs, notify, onSa
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
+  // A workshop's access follows its dates, not a progress period.
+  const workshop = cohort?.kind === 'regional'
   const periodChanged = !!cohort && form.period !== text(cohort.progress_window_days)
 
   function set(field: keyof typeof form, value: string | boolean) {
@@ -130,13 +132,13 @@ export default function CohortForm({ cohort, organizerId, programs, notify, onSa
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '16px' }}>
         <Field id="cohort-start" label="Start date"><input {...bind('start')} type="date" /></Field>
-        <Field id="cohort-end" label="End date" hint="After this day, nobody can apply or be accepted.">
+        <Field id="cohort-end" label="End date" hint={workshop ? 'Learners have access until the end of this day.' : 'After this day, nobody can apply or be accepted.'}>
           <input {...bind('end')} type="date" aria-describedby="cohort-end-hint" />
         </Field>
         <Field id="cohort-seats" label="Seats" hint="Leave empty for no limit.">
           <input {...bind('seats')} type="number" min={1} step={1} aria-describedby="cohort-seats-hint" />
         </Field>
-        <Field
+        {!workshop && <Field
           id="cohort-period"
           label="Days to finish a lesson"
           hint={periodChanged
@@ -144,7 +146,7 @@ export default function CohortForm({ cohort, organizerId, programs, notify, onSa
             : cohort ? 'Leave empty if access should not end.' : 'A learner who finishes no new lesson in this time loses access.'}
         >
           <input {...bind('period')} type="number" min={1} max={365} step={1} required={!cohort} aria-describedby="cohort-period-hint" />
-        </Field>
+        </Field>}
         <Field id="cohort-program" label="Program">
           <select {...bind('program')}>
             {/* The program it runs now always stays in the list. */}
@@ -161,7 +163,7 @@ export default function CohortForm({ cohort, organizerId, programs, notify, onSa
 
       <label style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: 'var(--ink-2)', minHeight: 'var(--touch-min)' }}>
         <input type="checkbox" checked={form.isPublic} onChange={e => set('isPublic', e.target.checked)} />
-        Show on the application form while it is open
+        {workshop ? 'Show on the public workshops page' : 'Show on the application form while it is open'}
       </label>
 
       {error && <div role="alert" style={{ fontSize: '13px', color: 'var(--red)' }}>{error}</div>}

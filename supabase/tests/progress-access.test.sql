@@ -17,6 +17,9 @@ insert into public.cohorts (id, name, program_id, start_date) values
   ('pa-sprint', 'Sprint', 'developer-sprint', null),
   ('pa-full', 'Full', 'developer-residency-8w', null),
   ('pa-later', 'Later', 'developer-sprint', current_date + 30);
+-- Not workshops, whose access follows their dates instead.
+update public.cohorts set kind = 'organizer' where id like 'pa-%';
+update public.cohorts set progress_window_days = null where id like 'pa-%';
 
 create function pg_temp.uid(n int) returns uuid language sql as $$
   select ('d1000000-0000-0000-0000-00000000000' || n)::uuid;

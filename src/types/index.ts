@@ -67,6 +67,8 @@ export interface Cohort {
   is_public?: boolean
   kind?: 'global' | 'organizer' | 'regional'
   program_id?: string | null
+  /** How people join a regional workshop. */
+  join_method?: 'application' | 'invite'
   /** A workshop's own copy of its program, see ProgramDefinition. */
   program_snapshot?: unknown
   /** The admin who hosts an organizer cohort. */

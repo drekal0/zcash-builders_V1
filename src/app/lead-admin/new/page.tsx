@@ -49,7 +49,7 @@ export default function NewWorkshopPage() {
             <Link href="/lead-admin" className="text-sm text-[var(--gold)] hover:underline">← Manage my Cohort</Link>
             <h1 className="text-h2 mt-2">New workshop</h1>
           </header>
-          <CreateWorkshop userId={me.id} region={me.region} onCreated={id => router.push(`/lead-admin?cohort=${encodeURIComponent(id)}`)} />
+          <CreateWorkshop userId={me.id} region={me.region} onCreated={(id, usesInvites) => router.push(`/lead-admin?cohort=${encodeURIComponent(id)}${usesInvites ? '&tab=invites' : ''}`)} />
         </main>
       </div>
     </>
