@@ -10,6 +10,8 @@ export interface CustomLessonSummary {
   type: 'lesson' | 'lab'
   xp: number
   duration: number
+  /** The module it belongs to. Without one it is not part of any program. */
+  module_key: string | null
 }
 
 export interface CustomLessonRecord extends CustomLessonSummary {
@@ -27,7 +29,7 @@ export interface LessonVideo {
 export function toLesson(lesson: CustomLessonRecord): Lesson {
   return {
     ...lesson,
-    module: `custom-${lesson.stage}-${lesson.week}`,
+    module: lesson.module_key ?? `custom-${lesson.stage}-${lesson.week}`,
     subtitle: lesson.subtitle ?? undefined,
     prev: undefined,
     next: undefined,
@@ -37,7 +39,7 @@ export function toLesson(lesson: CustomLessonRecord): Lesson {
 export async function fetchPublishedCustomLessons(client: SupabaseClient) {
   const { data, error } = await client
     .from('custom_lessons')
-    .select('id, stage, week, title, subtitle, type, xp, duration')
+    .select('id, stage, week, title, subtitle, type, xp, duration, module_key')
     .eq('published', true)
     .order('stage', { ascending: true })
     .order('week', { ascending: true })
@@ -49,7 +51,7 @@ export async function fetchPublishedCustomLessons(client: SupabaseClient) {
 export async function fetchPublishedCustomLesson(client: SupabaseClient, lessonId: string) {
   const { data, error } = await client
     .from('custom_lessons')
-    .select('id, stage, week, title, subtitle, type, xp, duration, content')
+    .select('id, stage, week, title, subtitle, type, xp, duration, module_key, content')
     .eq('id', lessonId)
     .eq('published', true)
     .maybeSingle()

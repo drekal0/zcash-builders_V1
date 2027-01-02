@@ -10,6 +10,7 @@ import Sidebar from '@/components/nav/Sidebar'
 import { QuickStartsPrompt } from '@/components/quick-starts/QuickStartsPrompt'
 import type { ChatMessage, Profile } from '@/types'
 import { achievements as ACHIEVEMENTS, STAGE_META } from '@/lib/design-tokens'
+import { fetchCohortProgram, type CohortProgram } from '@/lib/curriculum/cohort-program'
 
 // ── helpers ──────────────────────────────────────────────────
 function initials(name: string) {
@@ -74,7 +75,9 @@ export default function PortalPage() {
   const [profile,       setProfile]       = useState<Profile | null>(null)
   const [loading,       setLoading]       = useState(true)
   const [earnedIds,     setEarnedIds]     = useState<string[]>([])
-  const [stageProgress, setStageProgress] = useState<Record<string, number>>({})
+  const [course,        setCourse]        = useState<CohortProgram | null>(null)
+  const [completedIds,  setCompletedIds]  = useState<Set<string>>(new Set())
+  const [submittedLabs, setSubmittedLabs] = useState<Set<string>>(new Set())
   const [leaderboard,   setLeaderboard]   = useState<LeaderboardEntry[]>([])
   const [activeChannel, setActiveChannel] = useState('general')
   const [messages,      setMessages]      = useState<ChatMessage[]>([])
@@ -92,9 +95,11 @@ export default function PortalPage() {
     const cohortId = profileRes.data?.cohort_id
     if (profileRes.data) { setProfile(profileRes.data); setEditForm(profileRes.data) }
 
-    const [achieveRes, progressRes, leaderRes] = await Promise.all([
+    const [achieveRes, progressRes, labRes, loaded, leaderRes] = await Promise.all([
       client.from('achievements').select('achievement_id').eq('user_id', userId),
-      client.from('lesson_progress').select('stage, completed').eq('user_id', userId),
+      client.from('lesson_progress').select('lesson_id').eq('user_id', userId).eq('completed', true),
+      client.from('lab_submissions').select('lab_id').eq('user_id', userId),
+      fetchCohortProgram(client, cohortId),
       client.from('profiles').select('id, name, xp').order('xp', { ascending: false }).limit(10),
     ])
     const msgsRes = cohortId ? await client.from('chat_messages')
@@ -104,13 +109,9 @@ export default function PortalPage() {
         .order('created_at', { ascending: true })
         .limit(50) : { data: [] }
     if (achieveRes.data)  setEarnedIds(achieveRes.data.map(a => a.achievement_id))
-    if (progressRes.data) {
-      const counts: Record<string, number> = {}
-      progressRes.data.filter(r => r.completed).forEach(r => {
-        counts[r.stage] = (counts[r.stage] || 0) + 1
-      })
-      setStageProgress(counts)
-    }
+    setCourse(loaded)
+    setCompletedIds(new Set((progressRes.data ?? []).map(r => r.lesson_id as string)))
+    setSubmittedLabs(new Set((labRes.data ?? []).map(r => r.lab_id as string)))
     if (leaderRes.data)  setLeaderboard(leaderRes.data)
     setMessages(msgsRes.data || [])
     setLoading(false)
@@ -206,8 +207,16 @@ export default function PortalPage() {
   )
 
   const lvl = xpToLevel(profile?.xp || 0)
-  const totalLessons     = STAGE_META.reduce((s, m) => s + m.lessons, 0)
-  const completedLessons = Object.values(stageProgress).reduce((a, b) => a + b, 0)
+  // Everything is counted from the cohort's program, like the dashboard.
+  const lessons          = course?.lessons ?? []
+  const labs             = (course?.modules ?? []).flatMap(m => (m.lab ? [m.lab.id] : []))
+  const totalLessons     = lessons.length
+  const completedLessons = lessons.filter(l => completedIds.has(l.id)).length
+  const labsDone         = labs.filter(id => submittedLabs.has(id)).length
+  const stages           = STAGE_META.flatMap(s => {
+    const inStage = lessons.filter(l => l.stage === s.id)
+    return inStage.length ? [{ ...s, total: inStage.length, done: inStage.filter(l => completedIds.has(l.id)).length }] : []
+  })
 
   const inputStyle: React.CSSProperties = {
     width: '100%', background: 'var(--bg-3)', border: '1px solid var(--line-2)',
@@ -311,7 +320,7 @@ export default function PortalPage() {
               {[
                 { label: 'Lessons done',   val: `${completedLessons} / ${totalLessons}` },
                 { label: 'Current streak', val: '—' },
-                { label: 'Labs submitted', val: '0 / 8' },
+                { label: 'Labs submitted', val: `${labsDone} / ${labs.length}` },
               ].map(s => (
                 <div key={s.label} style={{ background: 'var(--bg-1)', padding: '16px 18px' }}>
                   <div style={{ fontFamily: 'var(--mono)', fontSize: '9px', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-4)', marginBottom: '8px' }}>{s.label}</div>
@@ -338,9 +347,8 @@ export default function PortalPage() {
                 Stage Progress
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                {STAGE_META.map(s => {
-                  const done = stageProgress[s.id] || 0
-                  const pct  = Math.round((done / s.lessons) * 100)
+                {stages.map(s => {
+                  const pct = Math.round((s.done / s.total) * 100)
                   return (
                     <div key={s.id}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
@@ -350,7 +358,7 @@ export default function PortalPage() {
                           </span>
                           <span style={{ fontSize: '12px', color: 'var(--ink-3)' }}>{s.name}</span>
                         </div>
-                        <span style={{ fontFamily: 'var(--mono)', fontSize: '10px', color: 'var(--ink-4)' }}>{done}/{s.lessons}</span>
+                        <span style={{ fontFamily: 'var(--mono)', fontSize: '10px', color: 'var(--ink-4)' }}>{s.done}/{s.total}</span>
                       </div>
                       <div style={{ height: '4px', background: 'var(--bg-4)', borderRadius: '2px', overflow: 'hidden' }}>
                         <div style={{ height: '100%', width: `${pct}%`, background: s.color, borderRadius: '2px', transition: 'width 0.6s ease' }} />
@@ -392,8 +400,8 @@ export default function PortalPage() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: '10px' }}>
               {[
                 { href: '/dashboard', icon: '📊', label: 'Learning Dashboard', sub: 'Lessons + labs' },
-                { href: '/learn',     icon: '📖', label: 'Curriculum',          sub: '54 lessons, 4 stages' },
-                { href: '/dashboard#labs', icon: '🧪', label: 'Labs',           sub: '8 project labs' },
+                { href: profile?.cohort_id ? '/learn/curriculum' : '/learn', icon: '📖', label: 'Curriculum', sub: `${totalLessons} lessons, ${stages.length} ${stages.length === 1 ? 'stage' : 'stages'}` },
+                { href: '/dashboard#labs', icon: '🧪', label: 'Labs',           sub: `${labs.length} project labs` },
               ].map(c => (
                 <Link key={c.href} href={c.href} style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', padding: '16px', background: 'var(--bg-1)', border: '1px solid var(--line)', borderRadius: '10px', textDecoration: 'none' }}>
                   <span style={{ fontSize: '22px' }}>{c.icon}</span>

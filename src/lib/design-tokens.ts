@@ -26,7 +26,7 @@ export const achievements = [
   { id: 'stage_02',         emoji: '⚡', label: 'Builder',              desc: 'Complete every published lesson in Stage 02.' },
   { id: 'stage_03',         emoji: '🌍', label: 'Contributor',          desc: 'Complete every published lesson in Stage 03.' },
   { id: 'first_lab',        emoji: '🧪', label: 'First Lab',            desc: 'Submit your first lab.' },
-  { id: 'all_labs',         emoji: '🏗️', label: 'Lab Legend',           desc: 'Submit all eight distinct labs.' },
+  { id: 'all_labs',         emoji: '🏗️', label: 'Lab Legend',           desc: 'Submit every lab in the full course.' },
   { id: 'peer_review',      emoji: '🤝', label: 'Peer Reviewer',        desc: 'Unavailable until peer lab reviews are supported.' },
   { id: 'first_tx',         emoji: '🔐', label: 'First Shielded TX',    desc: 'Ask an admin to verify your shielded transaction; automatic verification is not connected yet.' },
   { id: 'zebra_runner',     emoji: '🦓', label: 'Zebra Runner',         desc: 'Ask an admin to verify your Zebra deployment; automatic verification is not connected yet.' },
@@ -34,11 +34,12 @@ export const achievements = [
   { id: 'week_streak',      emoji: '🔥', label: '7-Day Streak',         desc: 'Complete at least one lesson on seven consecutive days.' },
   { id: 'cohort_top10',     emoji: '🏆', label: 'Top 10',              desc: 'Reach the top ten by XP in your cohort.' },
   { id: 'graduate',         emoji: '🎓', label: 'Zcash Graduate',       desc: 'Complete every lesson in the published eight-week curriculum.' },
+  { id: 'program_complete', emoji: '🎯', label: 'Program Complete',     desc: 'Complete every lesson in your cohort’s workshop, sprint or other short program.' },
 ]
 
 export const STAGE_META = [
-  { id: '00', color: 'var(--ink-3)', border: 'var(--line-2)', label: 'Stage 00', name: 'Blockchain Fundamentals', lessons: 20, weeks: '1–2' },
-  { id: '01', color: 'var(--gold)',  border: 'var(--gold-dim)', label: 'Stage 01', name: 'Understand Zcash',       lessons: 14, weeks: '3–4' },
-  { id: '02', color: 'var(--ember)',  border: 'rgba(217,116,28,0.35)', label: 'Stage 02', name: 'Build with Zcash',  lessons: 18, weeks: '5–6' },
-  { id: '03', color: 'var(--gold-hi)',border: 'rgba(255,212,105,0.35)', label: 'Stage 03', name: 'Contribute to Zcash', lessons: 14, weeks: '7–8' },
+  { id: '00', color: 'var(--ink-3)', border: 'var(--line-2)', label: 'Stage 00', name: 'Blockchain Fundamentals', weeks: '1–2' },
+  { id: '01', color: 'var(--gold)',  border: 'var(--gold-dim)', label: 'Stage 01', name: 'Understand Zcash', weeks: '3–4' },
+  { id: '02', color: 'var(--ember)',  border: 'rgba(217,116,28,0.35)', label: 'Stage 02', name: 'Build with Zcash', weeks: '5–6' },
+  { id: '03', color: 'var(--gold-hi)',border: 'rgba(255,212,105,0.35)', label: 'Stage 03', name: 'Contribute to Zcash', weeks: '7–8' },
 ]

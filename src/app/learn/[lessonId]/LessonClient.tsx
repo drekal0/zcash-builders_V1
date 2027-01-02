@@ -7,8 +7,10 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import Sidebar from '@/components/nav/Sidebar'
 import { RouteNotFound } from '@/components/RouteStates'
-import { LESSON_MAP, STAGE_LESSON_IDS } from '@/lib/curriculum/lessons'
-import { fetchLessonVideos, fetchPublishedCustomLesson, fetchPublishedCustomLessons, toLesson, type LessonVideo } from '@/lib/curriculum/custom-lessons'
+import { LESSON_MAP } from '@/lib/curriculum/lessons'
+import { fetchCohortProgram } from '@/lib/curriculum/cohort-program'
+import { neighbours } from '@/lib/curriculum/program-lessons'
+import { fetchLessonVideos, fetchPublishedCustomLesson, toLesson, type LessonVideo } from '@/lib/curriculum/custom-lessons'
 import type { Profile } from '@/types'
 
 /* ─── Palette tokens ─────────────────────────────────────────── */
@@ -78,6 +80,7 @@ export default function LessonPage({ lessonId }: { lessonId: string }) {
   const [marking, setMarking] = useState(false)
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null)
   const [stageLessons, setStageLessons] = useState<{ id: string; title: string; completed: boolean }[]>([])
+  const [place, setPlace] = useState<{ session: string; prev?: string; next?: string } | null>(null)
   const lesson = staticLesson ?? customLesson
   const sanitizedContent = useSyncExternalStore(
     subscribeToNothing,
@@ -106,9 +109,9 @@ export default function LessonPage({ lessonId }: { lessonId: string }) {
       if (cancelled) return
       setProfile(p)
 
-      const [customLessonResult, customLessonsResult, videosResult] = await Promise.all([
+      const [customLessonResult, course, videosResult] = await Promise.all([
         staticLesson ? Promise.resolve({ lesson: null }) : fetchPublishedCustomLesson(supabase, lessonId),
-        fetchPublishedCustomLessons(supabase),
+        fetchCohortProgram(supabase, p.cohort_id),
         fetchLessonVideos(supabase, lessonId),
       ])
       if (cancelled) return
@@ -118,31 +121,24 @@ export default function LessonPage({ lessonId }: { lessonId: string }) {
       setLessonVideos(videosResult.videos)
       if (!activeLesson) { setLoading(false); return }
 
-      /* ── Fetch lesson progress for this stage ── */
-      const stage = activeLesson.stage
-      const customStageLessons = customLessonsResult.lessons
-        .filter(custom => custom.stage === stage && !LESSON_MAP.has(custom.id))
-      const ids = [...new Set([
-        ...(STAGE_LESSON_IDS[stage] ?? []),
-        ...customStageLessons.map(custom => custom.id),
-      ])]
+      /* ── Where this lesson sits in the cohort's program ── */
+      const inProgram = course.lessons.find(l => l.id === activeLesson.id)
+      setPlace(inProgram
+        ? { session: course.sessionOf.get(inProgram.module) ?? '', ...neighbours(course.lessons.map(l => l.id), inProgram.id) }
+        : null)
 
+      /* ── Progress through the program's lessons in this stage ── */
+      const stageList = course.lessons.filter(l => l.stage === activeLesson.stage)
       const { data: progressRows } = await supabase
         .from('lesson_progress')
         .select('lesson_id, completed')
         .eq('user_id', user.id)
-        .eq('stage', stage)
-        .in('lesson_id', ids)
+        .in('lesson_id', [activeLesson.id, ...stageList.map(l => l.id)])
 
       if (cancelled) return
       const completedSet = new Set((progressRows ?? []).filter((r: {lesson_id: string; completed: boolean}) => r.completed).map((r: {lesson_id: string; completed: boolean}) => r.lesson_id))
       setCompleted(completedSet.has(activeLesson.id))
-
-      setStageLessons(ids.map(id => ({
-        id,
-        title: LESSON_MAP.get(id)?.title ?? customStageLessons.find(custom => custom.id === id)?.title ?? id,
-        completed: completedSet.has(id),
-      })))
+      setStageLessons(stageList.map(l => ({ id: l.id, title: l.title, completed: completedSet.has(l.id) })))
 
       setLoading(false)
     })()
@@ -265,7 +261,7 @@ export default function LessonPage({ lessonId }: { lessonId: string }) {
       )}
 
       {/* ── Main layout ── */}
-      <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
+      <div className="page-with-nav" style={{ flex: 1, minWidth: 0, display: 'flex', overflow: 'hidden' }}>
 
         {/* ── Lesson content area ── */}
         <main style={{ flex: 1, overflowY: 'auto', padding: '0' }}>
@@ -276,7 +272,7 @@ export default function LessonPage({ lessonId }: { lessonId: string }) {
             background: C.bg, borderBottom: `1px solid ${C.line}`,
             padding: '12px 32px', display: 'flex', alignItems: 'center', gap: '12px',
           }}>
-            <Link href="/learn" style={{ color: C.ink4, fontSize: '13px', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+            <Link href="/learn/curriculum" style={{ color: C.ink4, fontSize: '13px', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
                 <polyline points="15 18 9 12 15 6"/>
               </svg>
@@ -308,7 +304,7 @@ export default function LessonPage({ lessonId }: { lessonId: string }) {
             {/* Lesson title block */}
             <div style={{ marginBottom: '40px' }}>
               <div style={{ fontFamily: 'var(--mono)', fontSize: '11px', color: C.ink5, letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: '12px' }}>
-                Week {lesson.week} · {lesson.type === 'lab' ? 'Lab' : 'Lesson'} {lesson.id}
+                {place ? `${place.session} · ` : ''}{lesson.type === 'lab' ? 'Lab' : 'Lesson'} {lesson.id}
               </div>
               <h1 style={{ fontSize: '32px', fontFamily: 'var(--serif)', fontWeight: 700, color: C.ink, lineHeight: 1.25, marginBottom: '12px' }}>
                 {lesson.title}
@@ -316,6 +312,13 @@ export default function LessonPage({ lessonId }: { lessonId: string }) {
               {lesson.subtitle && (
                 <p style={{ fontSize: '16px', color: C.ink3, lineHeight: 1.6, margin: 0 }}>
                   {lesson.subtitle}
+                </p>
+              )}
+
+              {!place && (
+                <p style={{ margin: '16px 0 0', padding: '10px 14px', fontSize: '13px', lineHeight: 1.6, color: C.ink3, background: C.bg2, border: `1px solid ${C.line2}`, borderRadius: '8px' }}>
+                  This lesson is not part of your cohort&apos;s program. You can still read it.{' '}
+                  <Link href="/learn/curriculum" style={{ color: C.blue, textDecoration: 'underline', textUnderlineOffset: '3px' }}>Go to your lessons</Link>
                 </p>
               )}
 
@@ -389,9 +392,9 @@ export default function LessonPage({ lessonId }: { lessonId: string }) {
               )}
 
               {/* Next lesson */}
-              {lesson.next && (
+              {place?.next && (
                 <Link
-                  href={`/learn/${lesson.next}`}
+                  href={`/learn/${place.next}`}
                   style={{
                     padding: '12px 20px', borderRadius: '8px', fontSize: '14px', fontWeight: 500,
                     background: C.bg3, border: `1px solid ${C.line2}`, color: C.ink2,
@@ -407,9 +410,9 @@ export default function LessonPage({ lessonId }: { lessonId: string }) {
               )}
 
               {/* Prev lesson */}
-              {lesson.prev && (
+              {place?.prev && (
                 <Link
-                  href={`/learn/${lesson.prev}`}
+                  href={`/learn/${place.prev}`}
                   style={{
                     padding: '12px 16px', borderRadius: '8px', fontSize: '14px', fontWeight: 500,
                     background: 'transparent', border: `1px solid ${C.line}`, color: C.ink4,
@@ -428,7 +431,7 @@ export default function LessonPage({ lessonId }: { lessonId: string }) {
         </main>
 
         {/* ── Stage sidebar ── */}
-        <aside style={{
+        {stageLessons.length > 0 && <aside style={{
           width: '260px', flexShrink: 0,
           background: C.bg2, borderLeft: `1px solid ${C.line}`,
           overflowY: 'auto', padding: '24px 0',
@@ -481,7 +484,7 @@ export default function LessonPage({ lessonId }: { lessonId: string }) {
               </Link>
             )
           })}
-        </aside>
+        </aside>}
       </div>
 
       {/* Global lesson content styles */}

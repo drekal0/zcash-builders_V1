@@ -7,7 +7,7 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { ALL_LESSON_META } from '@/lib/curriculum/outline'
+import { ALL_LESSON_META, MODULES } from '@/lib/curriculum/outline'
 import { STAGE_META } from '@/lib/design-tokens'
 import { type Notify, Loading, Spinner, monoLabel, panelStyle, fieldStyle, goldFocus, clearFocus } from './shared'
 
@@ -15,12 +15,14 @@ type LessonVideo = { id: string; lesson_id: string; title: string; url: string; 
 type CustomLesson = {
   id: string; stage: string; week: number; title: string; subtitle?: string | null
   type: 'lesson' | 'lab'; xp: number; duration: number; published: boolean
+  module_key: string | null
 }
 
 type Props = { notify: Notify }
 type Sub = 'videos' | 'lessons'
 
 const STAGE_IDS = STAGE_META.map(s => s.id)
+const modulesIn = (stage: string) => MODULES.filter(m => m.stage === stage)
 const stageName = (id: string) => STAGE_META.find(s => s.id === id)?.name ?? `Stage ${id}`
 
 export default function ContentTab({ notify }: Props) {
@@ -183,7 +185,7 @@ function VideosSection({ notify, userId }: { notify: Notify; userId: string | nu
 
 // ── Custom lessons ────────────────────────────────────────────────────────
 
-const EMPTY_FORM = { id: '', stage: STAGE_IDS[0] ?? '00', week: '1', title: '', subtitle: '', content: '', type: 'lesson' as 'lesson' | 'lab', xp: '50', duration: '15', published: false }
+const EMPTY_FORM = { id: '', stage: STAGE_IDS[0] ?? '00', week: '1', title: '', subtitle: '', content: '', type: 'lesson' as 'lesson' | 'lab', xp: '50', duration: '15', published: false, module_key: '' }
 
 function LessonsSection({ notify, userId }: { notify: Notify; userId: string | null }) {
   const [loading, setLoading] = useState(true)
@@ -196,7 +198,7 @@ function LessonsSection({ notify, userId }: { notify: Notify; userId: string | n
     if (!client) return // null only during SSR/build; tab mounts with a valid client
     const { data, error } = await client
       .from('custom_lessons')
-      .select('id, stage, week, title, subtitle, type, xp, duration, published')
+      .select('id, stage, week, title, subtitle, type, xp, duration, published, module_key')
       .order('stage', { ascending: true }).order('week', { ascending: true })
     if (error) notify(error.message, true)
     setLessons((data as CustomLesson[] | null) ?? [])
@@ -230,6 +232,7 @@ function LessonsSection({ notify, userId }: { notify: Notify; userId: string | n
       id, stage: form.stage, week: Number(form.week) || 1, title: form.title.trim(),
       subtitle: form.subtitle.trim() || null, content: form.content, type: form.type,
       xp: Number(form.xp) || 0, duration: Number(form.duration) || 0, published: form.published,
+      module_key: form.module_key || null,
     }
     if (userId) row.created_by = userId
     const { error } = await client.from('custom_lessons').insert(row)
@@ -246,6 +249,19 @@ function LessonsSection({ notify, userId }: { notify: Notify; userId: string | n
     const { error } = await client.from('custom_lessons').update({ published: !l.published }).eq('id', l.id)
     if (error) notify(error.message, true)
     else { notify(`${l.id} ${!l.published ? 'published' : 'unpublished'}`); setLessons(prev => prev.map(x => x.id === l.id ? { ...x, published: !x.published } : x)) }
+    setBusy(null)
+  }
+
+  async function setModule(l: CustomLesson, key: string) {
+    const client = createClient()
+    if (!client) return
+    setBusy(`mod:${l.id}`)
+    const { error } = await client.from('custom_lessons').update({ module_key: key || null }).eq('id', l.id)
+    if (error) notify(error.message, true)
+    else {
+      notify(key ? `${l.id} is now part of every program with this module` : `${l.id} is no longer part of any program`)
+      setLessons(prev => prev.map(x => x.id === l.id ? { ...x, module_key: key || null } : x))
+    }
     setBusy(null)
   }
 
@@ -276,6 +292,11 @@ function LessonsSection({ notify, userId }: { notify: Notify; userId: string | n
                 {l.id} · Stage {l.stage} · W{l.week} · {l.type} · {l.xp} XP
               </div>
             </div>
+            <select value={l.module_key ?? ''} aria-label={`Module for ${l.title}`} disabled={busy === `mod:${l.id}`} onChange={e => setModule(l, e.target.value)}
+              style={{ ...fieldStyle, width: 'auto', maxWidth: '220px', fontFamily: 'var(--mono)', fontSize: '11px', cursor: 'pointer' }} onFocus={goldFocus} onBlur={clearFocus}>
+              <option value="">No module</option>
+              {modulesIn(l.stage).map(m => <option key={m.key} value={m.key}>{m.title}</option>)}
+            </select>
             <button type="button" aria-pressed={l.published} disabled={busy === `pub:${l.id}`} onClick={() => togglePublished(l)}
               style={{
                 display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 11px', borderRadius: '100px',
@@ -306,8 +327,15 @@ function LessonsSection({ notify, userId }: { notify: Notify; userId: string | n
           </label>
           <label style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
             <span style={{ ...monoLabel, fontSize: '9px' }}>Stage</span>
-            <select value={form.stage} onChange={e => update('stage', e.target.value)} style={{ ...fieldStyle, fontFamily: 'var(--mono)', fontSize: '12px', cursor: 'pointer' }} onFocus={goldFocus} onBlur={clearFocus}>
+            <select value={form.stage} onChange={e => setForm(f => ({ ...f, stage: e.target.value, module_key: '' }))} style={{ ...fieldStyle, fontFamily: 'var(--mono)', fontSize: '12px', cursor: 'pointer' }} onFocus={goldFocus} onBlur={clearFocus}>
               {STAGE_IDS.map(s => <option key={s} value={s}>Stage {s}</option>)}
+            </select>
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+            <span style={{ ...monoLabel, fontSize: '9px' }}>Module</span>
+            <select value={form.module_key} onChange={e => update('module_key', e.target.value)} style={{ ...fieldStyle, fontFamily: 'var(--mono)', fontSize: '12px', cursor: 'pointer' }} onFocus={goldFocus} onBlur={clearFocus}>
+              <option value="">No module</option>
+              {modulesIn(form.stage).map(m => <option key={m.key} value={m.key}>{m.title}</option>)}
             </select>
           </label>
           <label style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
@@ -330,6 +358,7 @@ function LessonsSection({ notify, userId }: { notify: Notify; userId: string | n
             <input value={form.duration} onChange={e => update('duration', e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" style={fieldStyle} onFocus={goldFocus} onBlur={clearFocus} />
           </label>
         </div>
+        <span style={{ fontSize: '12px', color: 'var(--ink-4)', lineHeight: 1.5 }}>A published lesson in a module joins every program that has that module, and learners must complete it to finish. Without a module it is optional.</span>
         <label style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
           <span style={{ ...monoLabel, fontSize: '9px' }}>Title</span>
           <input value={form.title} onChange={e => update('title', e.target.value)} placeholder="Lesson title" style={fieldStyle} onFocus={goldFocus} onBlur={clearFocus} />

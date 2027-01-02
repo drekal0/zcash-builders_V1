@@ -10,18 +10,14 @@ import Sidebar from '@/components/nav/Sidebar'
 import Crest from '@/components/ui/Crest'
 import type { Profile, LabSubmission, LabStatus } from '@/types'
 import { STAGE_META } from '@/lib/design-tokens'
-import { LESSON_MAP, type LessonMeta } from '@/lib/curriculum/lessons'
-import { type LabMeta } from '@/lib/curriculum/outline'
-import { isPublished } from '@/lib/curriculum/lessons'
-import {
-  type ProgramDefinition, PROGRAM_PRESET_MAP, DEFAULT_PROGRAM_ID,
-  programFromRow, programModules, resolveSchedule,
-} from '@/lib/curriculum/programs'
+import { LESSON_MAP } from '@/lib/curriculum/lessons'
+import type { LabMeta, LessonMeta } from '@/lib/curriculum/outline'
+import { fetchCohortProgram, type CohortProgram } from '@/lib/curriculum/cohort-program'
 
 // ── curriculum ────────────────────────────────────────────────
 // The dashboard renders the cohort's PROGRAM: its sessions (days or weeks),
 // each holding the modules the organizer placed there, built from the
-// single-source outline. See src/lib/curriculum/programs.ts.
+// single-source outline. See src/lib/curriculum/cohort-program.ts.
 const stageMeta = (stageId: string) => STAGE_META.find(m => m.id === stageId)
 
 // Stage colours are CSS variables, so alpha has to go through color-mix
@@ -204,10 +200,7 @@ export default function DashboardPage() {
   const [completedIds, setCompletedIds] = useState<Set<string>>(new Set())
   const [labSubs,      setLabSubs]      = useState<Record<string, LabSubmission>>({})
   const [openStages,   setOpenStages]   = useState<Set<string>>(new Set())
-  const [autoReview,   setAutoReview]   = useState(false)
-  const [program,      setProgram]      = useState<ProgramDefinition>(
-    PROGRAM_PRESET_MAP.get(DEFAULT_PROGRAM_ID)!,
-  )
+  const [course,       setCourse]       = useState<CohortProgram | null>(null)
 
   useEffect(() => {
     if (!client) { router.push('/login'); return }
@@ -231,27 +224,12 @@ export default function DashboardPage() {
       if (!p || !p.cohort_id) { router.push('/portal'); return }
       setProfile(p)
 
-      // The cohort's lab review mode and its program. Both columns were added
-      // by later migrations; fall back gracefully if absent.
-      const { data: cohort } = await client
-        .from('cohorts').select('lab_review_mode, program_id').eq('id', p.cohort_id).maybeSingle()
-      const cohortRow = cohort as { lab_review_mode?: string; program_id?: string | null } | null
-      if (!cancelled && cohortRow?.lab_review_mode === 'auto') setAutoReview(true)
+      const loaded = await fetchCohortProgram(client, p.cohort_id)
+      if (cancelled) return
+      setCourse(loaded)
 
-      // Resolve the program the cohort runs; default to the 8-week residency.
-      let resolved = PROGRAM_PRESET_MAP.get(DEFAULT_PROGRAM_ID)!
-      if (cohortRow?.program_id) {
-        const { data: progRow } = await client
-          .from('program_templates').select('*').eq('id', cohortRow.program_id).maybeSingle()
-        if (progRow) resolved = programFromRow(progRow as Parameters<typeof programFromRow>[0])
-      }
-      if (!cancelled) setProgram(resolved)
-
-      // Only count progress against lessons that exist in the library
       const done = new Set<string>(
-        ((progressRes.data ?? []) as { lesson_id: string }[])
-          .map(r => r.lesson_id)
-          .filter(id => LESSON_MAP.has(id))
+        ((progressRes.data ?? []) as { lesson_id: string }[]).map(r => r.lesson_id),
       )
       setCompletedIds(done)
 
@@ -259,13 +237,10 @@ export default function DashboardPage() {
       ;((labRes.data ?? []) as LabSubmission[]).forEach(s => { subs[s.lab_id] = s })
       setLabSubs(subs)
 
-      // Open the session where the student left off (first with an unfinished,
-      // published lesson); otherwise open the first session.
-      const sched = resolveSchedule(resolved)
-      const resumeSession = sched.find(s =>
-        s.modules.some(m => m.lessons.some(l => isPublished(l.id) && !done.has(l.id))),
-      ) ?? sched[0]
-      if (!cancelled && resumeSession) setOpenStages(new Set([resumeSession.label]))
+      // Open the session where the student left off; otherwise the first one.
+      const upNext = loaded.lessons.find(l => !done.has(l.id))
+      const resume = upNext ? loaded.sessionOf.get(upNext.module) : loaded.program.sessions[0]?.label
+      if (resume) setOpenStages(new Set([resume]))
 
       setLoading(false)
     }
@@ -297,7 +272,7 @@ export default function DashboardPage() {
     // Auto-review cohorts: ask the platform to check the submission now. The
     // function decides (approve / send to manual); the student can't influence
     // the outcome. Any failure here just leaves the lab in the manual queue.
-    if (autoReview) {
+    if (course?.autoReview) {
       try {
         await client.functions.invoke('lab-auto-review', { body: { submission_id: submission.id } })
         const { data: fresh } = await client
@@ -329,7 +304,7 @@ export default function DashboardPage() {
     })
   }
 
-  if (loading) return (
+  if (loading || !course) return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', gap: '10px', color: 'var(--ink-4)', fontFamily: 'var(--mono)', fontSize: '12px' }}>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} style={{ animation: 'spin 0.7s linear infinite' }}>
         <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
@@ -340,20 +315,18 @@ export default function DashboardPage() {
   )
 
   // Everything below is scoped to the cohort's PROGRAM, not the whole catalog.
-  const schedule         = resolveSchedule(program)
-  const programMods      = programModules(program)
-  const programLessons   = programMods.flatMap(m =>
-    m.lessons.filter(l => isPublished(l.id)).map(l => LESSON_MAP.get(l.id)!),
-  ) as LessonMeta[]
+  const { program, modules: programMods, lessons: programLessons, autoReview } = course
+  const schedule         = program.sessions.map(sess => ({
+    ...sess,
+    modules: sess.moduleKeys.flatMap(key => programMods.filter(m => m.key === key)),
+  }))
   const programLabs      = programMods.map(m => m.lab).filter((l): l is LabMeta => !!l)
   const submittedLabs    = programLabs.filter(l => labSubs[l.id]).length
   const totalLessons     = programLessons.length
   const completedLessons = programLessons.filter(l => completedIds.has(l.id)).length
   const overallPct       = totalLessons ? Math.round((completedLessons / totalLessons) * 100) : 0
   const nextLesson       = programLessons.find(l => !completedIds.has(l.id)) ?? null
-  const nextSession      = nextLesson
-    ? schedule.find(s => s.modules.some(m => m.lessons.some(l => l.id === nextLesson.id))) ?? null
-    : null
+  const nextSession      = nextLesson ? course.sessionOf.get(nextLesson.module) ?? null : null
   const lengthLabel      = `${program.length}-${program.unit}`
 
   return (
@@ -376,7 +349,7 @@ export default function DashboardPage() {
             Learning Dashboard
           </div>
           <h1 className="num-display" style={{ fontSize: 'clamp(46px,8vw,88px)', margin: '0 0 10px' }}>
-            {nextSession ? <>{nextSession.label}<span style={{ color: 'var(--ember)' }}>.</span></> : <>Complete<span style={{ color: 'var(--ember)' }}>.</span></>}
+            {nextSession ? <>{nextSession}<span style={{ color: 'var(--ember)' }}>.</span></> : <>Complete<span style={{ color: 'var(--ember)' }}>.</span></>}
           </h1>
           <div style={{ fontFamily: 'var(--mono)', fontSize: '11px', color: 'var(--ink-4)', letterSpacing: '0.02em' }}>
             {program.name} · {lengthLabel} · {completedLessons} / {totalLessons} lessons · {submittedLabs} / {programLabs.length} labs submitted · {profile?.xp || 0} XP
@@ -415,7 +388,7 @@ export default function DashboardPage() {
             </span>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontFamily: 'var(--mono)', fontSize: '10px', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--gold)', marginBottom: '4px' }}>
-                {completedLessons === 0 ? 'Start here' : 'Continue'} · Stage {nextLesson.stage} · Week {nextLesson.week}
+                {completedLessons === 0 ? 'Start here' : 'Continue'} · Stage {nextLesson.stage} · {nextSession}
               </div>
               <div style={{ fontFamily: 'var(--serif)', fontSize: '20px', letterSpacing: '-0.015em', color: 'var(--ink)', marginBottom: '3px' }}>{nextLesson.title}</div>
               <div style={{ fontFamily: 'var(--mono)', fontSize: '11px', color: 'var(--ink-4)' }}>{nextLesson.duration} min · +{nextLesson.xp} XP</div>
@@ -427,14 +400,14 @@ export default function DashboardPage() {
         ) : (
           <div style={{ padding: '18px 20px', marginBottom: '24px', background: 'var(--bg-1)', border: `1px solid ${tint('var(--success)', 40)}`, borderRadius: '12px' }}>
             <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--success)', marginBottom: '2px' }}>You&apos;re all caught up</div>
-            <div style={{ fontSize: '13px', color: 'var(--ink-4)' }}>Every published lesson is complete. New weeks appear here as they are released — use the time to ship your labs.</div>
+            <div style={{ fontSize: '13px', color: 'var(--ink-4)' }}>You have completed every lesson in this program. Use the time to ship your labs.</div>
           </div>
         )}
 
         {/* Program sessions (days or weeks the organizer defined) */}
         <div id="labs">
           {schedule.map((sess, si) => {
-            const sessLessons = sess.modules.flatMap(m => m.lessons.filter(l => isPublished(l.id)))
+            const sessLessons = sess.modules.flatMap(m => m.lessons)
             const published   = sessLessons.length > 0
             const isOpen      = published && openStages.has(sess.label)
             const done        = sessLessons.filter(l => completedIds.has(l.id)).length
@@ -475,7 +448,7 @@ export default function DashboardPage() {
                   <div style={{ background: 'var(--bg)', borderTop: '1px solid var(--line)' }}>
                     {sess.modules.map(m => {
                       const mAccent  = stageMeta(m.stage)?.color ?? accent
-                      const mLessons = m.lessons.filter(l => isPublished(l.id)).map(l => LESSON_MAP.get(l.id)!) as LessonMeta[]
+                      const mLessons = m.lessons
                       return (
                         <div key={m.key} style={{ padding: '16px 20px', borderBottom: '1px solid var(--line)' }}>
                           <div style={{ fontFamily: 'var(--mono)', fontSize: '10px', color: 'var(--ink-4)', letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: '8px' }}>
