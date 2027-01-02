@@ -1,11 +1,11 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import type { Profile, Application, Cohort, Region } from '@/types'
 import { REGION_LABELS } from '@/types'
 import ApplicantHistory from '@/components/admin/ApplicantHistory'
+import Sidebar from '@/components/nav/Sidebar'
 
 // ─── tabs ────────────────────────────────────────────────────────────────────
 type Tab = 'overview' | 'applications' | 'students' | 'settings'
@@ -220,44 +220,39 @@ export default function LeadAdminPage() {
 
   // ─── UI ────────────────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)]">
+    <>
+      <Sidebar
+        role={me.role}
+        userName={me.name || 'Organizer'}
+        userInitial={(me.name || 'ZB').split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2)}
+        cohort={me.cohort_id || ''}
+      />
       {/* toast */}
       {toast && (
-        <div className={`fixed top-4 right-4 z-50 px-4 py-3 rounded-lg shadow-lg text-sm font-medium ${
+        <div className={`fixed top-4 right-4 z-[200] px-4 py-3 rounded-lg shadow-lg text-sm font-medium ${
           toast.ok ? 'bg-[var(--success-glow)] text-[var(--success)]' : 'bg-[var(--red-faint)] text-[var(--red)]'
         }`}>
           {toast.ok ? '✅' : '❌'} {toast.msg}
         </div>
       )}
 
-      {/* header */}
-      <header className="border-b border-[var(--line-2)] px-6 py-4 flex items-center gap-4">
-        <div className="w-8 h-8 rounded-full bg-[var(--gold)] flex items-center justify-center text-[var(--bg)] font-bold text-sm">
-          Z
-        </div>
-        <div>
-          <h1 className="font-semibold text-[var(--ink)]">Region Lead Dashboard</h1>
-          {cohort && (
-            <p className="text-xs text-[var(--ink-3)]">
-              {cohort.name} · {REGION_LABELS[cohort.region as Region] ?? cohort.region}
-            </p>
-          )}
-        </div>
-        <div className="ml-auto flex items-center gap-4 text-sm text-[var(--ink-4)]">
-          {cohort && (
-            <Link href="/review" className="inline-flex items-center min-h-[44px] whitespace-nowrap hover:underline" style={{ color: 'var(--gold)' }}>
-              Review labs
-            </Link>
-          )}
-          {me.name}
-        </div>
+      <div className="page-with-nav">
+      <main className="page-content">
+      <header className="mb-8 max-[1025px]:pt-10">
+        <div className="text-label mb-1.5" style={{ color: 'var(--gold)' }}>Organizer</div>
+        <h1 className="text-h2">Manage my Cohort</h1>
+        {cohort && (
+          <p className="text-sm text-[var(--ink-3)] mt-2">
+            {cohort.name} · {REGION_LABELS[cohort.region as Region] ?? cohort.region}
+          </p>
+        )}
       </header>
 
       {/* no cohort yet */}
       {!cohort ? (
         <NoCohortSetup client={client} onCreated={refreshData} />
       ) : (
-        <div className="max-w-6xl mx-auto px-4 py-8">
+        <div>
           {/* stats strip */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
             {[
@@ -267,19 +262,19 @@ export default function LeadAdminPage() {
               { label: 'Spots Left', value: cohort.max_students == null ? 'Unlimited' : Math.max(0, cohort.max_students - students.length), color: 'text-[var(--success)]' },
             ].map(s => (
               <div key={s.label} className="bg-[var(--bg-3)] rounded-xl p-4 border border-[var(--line-2)]">
-                <div className={`text-3xl font-bold ${s.color}`}>{s.value}</div>
+                <div className={`text-2xl sm:text-3xl font-bold ${s.color}`}>{s.value}</div>
                 <div className="text-xs text-[var(--ink-3)] mt-1">{s.label}</div>
               </div>
             ))}
           </div>
 
           {/* tabs */}
-          <div className="flex gap-1 mb-6 border-b border-[var(--line-2)]">
+          <div className="flex gap-1 mb-6 border-b border-[var(--line-2)] overflow-x-auto [scrollbar-width:none]">
             {(['overview', 'applications', 'students', 'settings'] as Tab[]).map(t => (
               <button
                 key={t}
                 onClick={() => setTab(t)}
-                className={`px-4 py-2 text-sm font-medium capitalize transition-colors ${
+                className={`min-h-[44px] shrink-0 px-2.5 sm:px-4 py-2 text-sm font-medium capitalize transition-colors ${
                   tab === t
                     ? 'text-[var(--gold)] border-b-2 border-[var(--gold)]'
                     : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
@@ -555,10 +550,13 @@ export default function LeadAdminPage() {
         </div>
       )}
 
+      </main>
+      </div>
+
       {/* ── application detail modal ── */}
       {selectedApp && (
         <div
-          className="fixed inset-0 z-50 bg-[var(--overlay)] flex items-center justify-center p-4"
+          className="fixed inset-0 z-[200] bg-[var(--overlay)] flex items-center justify-center p-4"
           onClick={e => { if (e.target === e.currentTarget) setSelectedApp(null) }}
         >
           <div className="bg-[var(--bg-2)] border border-[var(--line-2)] rounded-2xl w-full max-w-lg shadow-2xl overflow-y-auto max-h-[90vh]">
@@ -635,7 +633,7 @@ export default function LeadAdminPage() {
           </div>
         </div>
       )}
-    </div>
+    </>
   )
 }
 
@@ -678,7 +676,7 @@ function NoCohortSetup({
   }
 
   return (
-    <div className="max-w-lg mx-auto px-4 py-16">
+    <div className="max-w-lg">
       <h2 className="text-2xl font-bold mb-2">Set up your cohort</h2>
       <p className="text-[var(--ink-3)] text-sm mb-8">
         You haven&apos;t created a cohort yet. Fill in the details below to launch your regional cohort.

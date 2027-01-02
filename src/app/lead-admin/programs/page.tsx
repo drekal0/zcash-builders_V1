@@ -20,7 +20,7 @@ import type { Profile } from '@/types'
 import { MODULES, MODULE_MAP } from '@/lib/curriculum/outline'
 import { STAGE_META } from '@/lib/design-tokens'
 import {
-  PROGRAM_PRESETS, PROGRAM_PRESET_MAP, DEFAULT_PROGRAM_ID, type ProgramSession, type ProgramUnit,
+  PROGRAM_PRESETS, PROGRAM_PRESET_MAP, DEFAULT_PROGRAM_ID, offeredTo, type ProgramSession, type ProgramUnit,
   makeCustomProgram, programTotals, programFromRow, type ProgramDefinition,
 } from '@/lib/curriculum/programs'
 
@@ -30,7 +30,7 @@ const slugify = (s: string) =>
   s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'program'
 
 type EditorSession = { title: string; moduleKeys: string[] }
-type CohortRow = { id: string; name: string; program_id: string | null; region_lead_id: string | null }
+type CohortRow = { id: string; name: string; kind: string; program_id: string | null; region_lead_id: string | null }
 type CustomProgram = ProgramDefinition & { createdBy: string | null }
 // Each result shows next to the button that caused it.
 type Notice = { kind: 'ok' | 'err'; text: string; at: 'editor' | 'list' | 'attach' }
@@ -98,7 +98,7 @@ export default function ProgramBuilderPage() {
 
       const [progRes, cohortRes] = await Promise.all([
         client.from('program_templates').select('*').eq('is_preset', false).order('created_at', { ascending: false }),
-        client.from('cohorts').select('id, name, program_id, region_lead_id').order('created_at', { ascending: false }),
+        client.from('cohorts').select('id, name, kind, program_id, region_lead_id').order('created_at', { ascending: false }),
       ])
       if (cancelled) return
       setCustom(((progRes.data ?? []) as Parameters<typeof customFromRow>[0][]).map(customFromRow))
@@ -237,10 +237,10 @@ export default function ProgramBuilderPage() {
       <div className="page-with-nav">
         <main style={{ maxWidth: '860px', margin: '0 auto', padding: 'clamp(28px,4vw,52px) var(--page-px,20px) 100px' }}>
 
-          <div style={{ fontFamily: 'var(--mono)', fontSize: '10px', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--gold)', marginBottom: '6px' }}>Organizer</div>
-          <h1 style={{ fontFamily: 'var(--serif)', fontSize: 'clamp(24px,3vw,34px)', letterSpacing: '-0.02em', margin: '0 0 8px' }}>Design your session</h1>
+          <div className="max-[1025px]:pt-8" style={{ fontFamily: 'var(--mono)', fontSize: '10px', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--gold)', marginBottom: '6px' }}>Organizer</div>
+          <h1 style={{ fontFamily: 'var(--serif)', fontSize: 'clamp(24px,3vw,34px)', letterSpacing: '-0.02em', margin: '0 0 8px' }}>Design a Program</h1>
           <p style={{ fontSize: '14px', color: 'var(--ink-3)', maxWidth: '58ch', margin: '0 0 28px' }}>
-            Run the curriculum your way — a two-day sprint, a one-week workshop, a multi-week residency. Start from a preset or build your own, then attach it to a cohort.
+            Run the curriculum your way — a two-day sprint, a one- or two-week workshop, a longer residency. Start from a preset or build your own, then attach it to a cohort.
           </p>
 
           {/* Presets */}
@@ -269,7 +269,7 @@ export default function ProgramBuilderPage() {
           )}
           <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: '18px' }}>
             <label style={{ flex: 1, minWidth: '220px' }}>
-              <div style={{ fontSize: '11px', color: 'var(--ink-4)', marginBottom: '5px' }}>Session name</div>
+              <div style={{ fontSize: '11px', color: 'var(--ink-4)', marginBottom: '5px' }}>Program name</div>
               <input value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Lagos Zcash Sprint — Jan 2027"
                 style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid var(--line-2)', background: 'var(--bg-1)', color: 'var(--ink)', fontSize: '14px' }} />
             </label>
@@ -392,7 +392,10 @@ export default function ProgramBuilderPage() {
           <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'flex-end' }}>
             <label style={{ flex: 1, minWidth: '180px' }}>
               <div style={{ fontSize: '11px', color: 'var(--ink-4)', marginBottom: '5px' }}>Cohort</div>
-              <select value={assignCohort} onChange={e => setAssignCohort(e.target.value)}
+              <select value={assignCohort} onChange={e => {
+                  setAssignCohort(e.target.value)
+                  if (!offeredTo(assignProgram, myCohorts.find(c => c.id === e.target.value)?.kind)) setAssignProgram('')
+                }}
                 style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid var(--line-2)', background: 'var(--bg-1)', color: 'var(--ink)', fontSize: '14px' }}>
                 <option value="">Select a cohort…</option>
                 {myCohorts.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -404,7 +407,7 @@ export default function ProgramBuilderPage() {
                 style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid var(--line-2)', background: 'var(--bg-1)', color: 'var(--ink)', fontSize: '14px' }}>
                 <option value="">Select a program…</option>
                 <optgroup label="Presets">
-                  {PROGRAM_PRESETS.map(p => <option key={p.id} value={p.id}>{p.name} · {lengthLabel(p)}</option>)}
+                  {PROGRAM_PRESETS.filter(p => offeredTo(p.id, attachTo?.kind)).map(p => <option key={p.id} value={p.id}>{p.name} · {lengthLabel(p)}</option>)}
                 </optgroup>
                 {mine.length > 0 && (
                   <optgroup label="Your programs">

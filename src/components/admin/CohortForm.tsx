@@ -5,7 +5,7 @@
 
 import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { DEFAULT_PROGRAM_ID } from '@/lib/curriculum/programs'
+import { DEFAULT_PROGRAM_ID, offeredTo } from '@/lib/curriculum/programs'
 import { type Notify, Spinner, clearFocus, fieldStyle, goldFocus, monoLabel, panelStyle } from './shared'
 
 export type CohortRow = {
@@ -151,7 +151,8 @@ export default function CohortForm({ cohort, organizerId, programs, notify, onSa
         </Field>
         <Field id="cohort-program" label="Program">
           <select {...bind('program')}>
-            {programs.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {/* The program it runs now always stays in the list. */}
+            {programs.filter(p => p.id === form.program || offeredTo(p.id, cohort?.kind)).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             {!programs.some(p => p.id === form.program) && <option value={form.program}>{form.program}</option>}
           </select>
         </Field>

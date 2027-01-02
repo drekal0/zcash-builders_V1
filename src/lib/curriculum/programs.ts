@@ -66,6 +66,19 @@ export const PROGRAM_PRESETS: ProgramDefinition[] = [
     ],
   },
   {
+    id: 'developer-workshop-2w',
+    name: 'Developer Workshop',
+    format: 'workshop',
+    unit: 'week',
+    length: 2,
+    description: 'A two-week workshop: understand Zcash and ship a first shielded transaction, then build a real-world app and showcase it.',
+    isPreset: true,
+    sessions: [
+      { label: 'Week 1', title: 'Understand & Start Building', moduleKeys: ['s01-w3', 's01-w4', 's02-w5'] },
+      { label: 'Week 2', title: 'Real-World Apps & Showcase', moduleKeys: ['s02-w6a', 's02-w6b', 's03-w8'] },
+    ],
+  },
+  {
     id: 'developer-residency-6w',
     name: 'Developer Residency',
     format: 'residency',
@@ -107,6 +120,10 @@ export const PROGRAM_PRESET_MAP = new Map(PROGRAM_PRESETS.map(p => [p.id, p]))
 
 // The 8-week residency is the default when a cohort names no program.
 export const DEFAULT_PROGRAM_ID = 'developer-residency-8w'
+
+/** Regional workshops run from 2 days to 6 weeks. The 8-week residency is the Global Cohort's. */
+export const offeredTo = (programId: string, cohortKind?: string | null) =>
+  cohortKind !== 'regional' || programId !== DEFAULT_PROGRAM_ID
 
 // ── Derived helpers (everything resolves back to the single-source outline) ────
 

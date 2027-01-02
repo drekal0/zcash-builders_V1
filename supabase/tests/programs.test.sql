@@ -30,7 +30,7 @@ returns void language sql as $$
   values (p_id, p_id, 'custom', 'day', p_length, p_sessions, auth.uid());
 $$;
 
-select is((select count(*)::int from public.program_templates where is_preset), 4, 'the four presets exist');
+select is((select count(*)::int from public.program_templates where is_preset), 5, 'the five presets exist');
 select ok(not has_function_privilege('anon', 'public.attach_program_to_cohort(text,text)', 'execute'),
   'signed-out visitors cannot attach a program');
 
@@ -102,7 +102,7 @@ delete from public.program_templates where id = 'prog-mine';
 select is((select count(*)::int from public.program_templates where id = 'prog-mine'), 0,
   'a program no cohort uses can be deleted');
 delete from public.program_templates where id = 'developer-sprint';
-select is((select count(*)::int from public.program_templates where is_preset), 4, 'presets cannot be deleted');
+select is((select count(*)::int from public.program_templates where is_preset), 5, 'presets cannot be deleted');
 
 select * from finish();
 rollback;
