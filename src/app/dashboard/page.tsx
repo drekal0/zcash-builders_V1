@@ -152,8 +152,8 @@ function LabPanel({ lab, stageColor, submission, autoReview, onSubmit }: {
 
       {submission?.feedback && (
         <div style={{ fontSize: '12px', color: 'var(--ink-3)', lineHeight: 1.5, padding: '10px 12px', background: 'var(--bg-2)', borderLeft: `2px solid ${status?.color}`, borderRadius: '4px', marginBottom: '10px' }}>
-          <div style={{ fontFamily: 'var(--mono)', fontSize: '9px', letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-4)', marginBottom: '4px' }}>Reviewer feedback</div>
-          {submission.feedback}
+          <div style={{ fontFamily: 'var(--mono)', fontSize: '9px', letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-4)', marginBottom: '4px' }}>{submission.status === 'submitted' || submission.status === 'under_review' ? 'Feedback on your last version' : 'Reviewer feedback'}</div>
+          <span style={{ whiteSpace: 'pre-wrap' }}>{submission.feedback}</span>
         </div>
       )}
 

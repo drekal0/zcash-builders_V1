@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import type { Profile, Application, Cohort, Region } from '@/types'
 import { REGION_LABELS } from '@/types'
@@ -237,7 +238,14 @@ export default function LeadAdminPage() {
             </p>
           )}
         </div>
-        <div className="ml-auto text-sm text-[var(--ink-4)]">{me.name}</div>
+        <div className="ml-auto flex items-center gap-4 text-sm text-[var(--ink-4)]">
+          {cohort && (
+            <Link href="/review" className="inline-flex items-center min-h-[44px] whitespace-nowrap hover:underline" style={{ color: 'var(--gold)' }}>
+              Review labs
+            </Link>
+          )}
+          {me.name}
+        </div>
       </header>
 
       {/* no cohort yet */}

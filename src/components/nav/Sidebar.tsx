@@ -40,6 +40,11 @@ const icons = {
       <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
     </svg>
   ),
+  review: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+    </svg>
+  ),
   quickStarts: (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
       <polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>
@@ -270,6 +275,14 @@ export default function Sidebar({ role = 'student', userName = 'Student', userIn
             <span style={iconStyle}>{icons.community}</span>
             Community
           </Link>
+
+          {/* Lab review — mentors, region leads and admins */}
+          {role !== 'student' && (
+            <Link href="/review" style={navLinkStyle(isActive('/review'))}>
+              <span style={iconStyle}>{icons.review}</span>
+              Review Labs
+            </Link>
+          )}
 
           {/* Admin link — only for admin */}
           {(role === 'admin' || role === 'admin+student') && (

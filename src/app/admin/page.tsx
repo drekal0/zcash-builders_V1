@@ -267,6 +267,12 @@ export default function AdminPage() {
 
           <div style={{ height: '1px', background: 'var(--line)', margin: '8px 0' }} />
 
+          {can('review_labs') && (
+            <Link href="/review" style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', borderRadius: '8px', color: 'var(--ink-3)', fontSize: '13px', fontWeight: 500, textDecoration: 'none', minHeight: 'var(--touch-min)' }}>
+              <svg style={{ width: '15px', height: '15px', flexShrink: 0 }} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+              Review Labs
+            </Link>
+          )}
           <Link href="/portal" style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', borderRadius: '8px', color: 'var(--ink-3)', fontSize: '13px', fontWeight: 500, textDecoration: 'none', minHeight: 'var(--touch-min)' }}>
             <svg style={{ width: '15px', height: '15px', flexShrink: 0 }} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
             Student Portal

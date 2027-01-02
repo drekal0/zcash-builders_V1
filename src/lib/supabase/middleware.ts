@@ -26,7 +26,7 @@ export async function updateSession(request: NextRequest) {
 
   const { data: { user } } = await supabase.auth.getUser()
 
-  const protectedPaths = ['/dashboard', '/portal']
+  const protectedPaths = ['/dashboard', '/portal', '/review']
   const adminPaths = ['/admin']
   const pathname = request.nextUrl.pathname
 

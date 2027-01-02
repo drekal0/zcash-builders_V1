@@ -95,6 +95,23 @@ export interface LabSubmission {
   xp_awarded?: number
 }
 
+// A row from public.lab_review_queue()
+export interface LabReviewItem {
+  id: string
+  lab_id: string
+  stage: string
+  submission_url: string | null
+  submission_notes: string | null
+  status: LabStatus
+  feedback: string | null
+  submitted_at: string | null
+  reviewed_at: string | null
+  xp_awarded: number | null
+  builder_name: string | null
+  cohort_id: string | null
+  cohort_name: string | null
+}
+
 export interface Achievement {
   id: string
   user_id: string
