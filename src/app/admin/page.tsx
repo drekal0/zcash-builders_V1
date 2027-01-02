@@ -10,6 +10,7 @@ import TeamTab from '@/components/admin/TeamTab'
 import CohortsTab from '@/components/admin/CohortsTab'
 import ContentTab from '@/components/admin/ContentTab'
 import type { AdminProfile } from '@/components/admin/shared'
+import ApplicantHistory from '@/components/admin/ApplicantHistory'
 
 type View = 'overview' | 'applicants' | 'students' | 'team' | 'cohorts' | 'content'
 type StatusFilter = '' | 'pending' | 'accepted' | 'rejected' | 'waitlisted'
@@ -110,6 +111,13 @@ export default function AdminPage() {
     setTimeout(() => { setActionMsg(''); setActionIsError(false) }, 3500)
   }
 
+  // Start from the cohort they applied to, not the first one in the list.
+  function openApplication(a: Application) {
+    setSelected(a)
+    setAdminNotes('')
+    if (a.cohort_id) setSelectedCohort(a.cohort_id)
+  }
+
   async function updateStatus(id: string, status: string) {
     setActionLoading(true)
     setActionIsError(false)
@@ -125,8 +133,8 @@ export default function AdminPage() {
       })
 
       if (!error && data?.ok) {
-        setApplications(prev => prev.map(a => a.id === id ? { ...a, status: 'accepted' } : a))
-        if (selected?.id === id) setSelected(prev => prev ? { ...prev, status: 'accepted' } : null)
+        setApplications(prev => prev.map(a => a.id === id ? { ...a, status: 'accepted', cohort_id: selectedCohort } : a))
+        if (selected?.id === id) setSelected(prev => prev ? { ...prev, status: 'accepted', cohort_id: selectedCohort } : null)
         setActionMsg(data.message || 'Accepted')
         setAdminNotes('')
       } else {
@@ -367,7 +375,7 @@ export default function AdminPage() {
                     </div>
                     <div style={{ background: 'var(--bg-1)', border: '1px solid var(--line)', borderRadius: '10px', overflow: 'hidden' }}>
                       {applications.slice(0, 6).map((a, i) => (
-                        <div key={a.id} onClick={() => { setSelected(a); setView('applicants') }}
+                        <div key={a.id} onClick={() => { openApplication(a); setView('applicants') }}
                           style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '13px 18px', borderBottom: i < 5 ? '1px solid var(--line)' : 'none', cursor: 'pointer', transition: 'background 0.15s' }}
                           onMouseOver={e => (e.currentTarget.style.background = 'var(--bg-2)')}
                           onMouseOut={e => (e.currentTarget.style.background = 'transparent')}
@@ -445,7 +453,7 @@ export default function AdminPage() {
                     ) : filtered.map((a, i) => (
                       <div
                         key={a.id}
-                        onClick={() => setSelected(a)}
+                        onClick={() => openApplication(a)}
                         style={{ display: 'grid', gridTemplateColumns: '2fr 1.5fr 1fr 1fr 120px', alignItems: 'center', padding: '13px 18px', borderBottom: i < filtered.length - 1 ? '1px solid var(--line)' : 'none', cursor: 'pointer', transition: 'background 0.15s' }}
                         onMouseOver={e => (e.currentTarget.style.background = 'var(--bg-2)')}
                         onMouseOut={e => (e.currentTarget.style.background = 'transparent')}
@@ -544,7 +552,7 @@ export default function AdminPage() {
                   { label: 'Status', val: <StatusPill status={selected.status} /> },
                   { label: 'Applied', val: new Date(selected.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) },
                   { label: 'GitHub', val: selected.github ? `@${selected.github}` : '—' },
-                  { label: 'Cohort', val: selected.cohort_id || 'cohort-01' },
+                  { label: 'Cohort', val: cohorts.find(c => c.id === selected.cohort_id)?.name ?? '—' },
                 ].map(item => (
                   <div key={item.label} style={{ padding: '12px 14px', background: 'var(--bg-3)', border: '1px solid var(--line-2)', borderRadius: '8px' }}>
                     <div style={{ fontFamily: 'var(--mono)', fontSize: '9px', textTransform: 'uppercase', letterSpacing: '0.12em', color: 'var(--ink-4)', marginBottom: '5px' }}>{item.label}</div>
@@ -561,12 +569,14 @@ export default function AdminPage() {
                 </div>
               </div>
 
+              <ApplicantHistory key={selected.id} applicationId={selected.id} />
+
               {/* Enrolled badge */}
               {selected.status === 'accepted' && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 14px', background: 'rgba(74,222,128,0.06)', border: '1px solid rgba(74,222,128,0.2)', borderRadius: '8px' }}>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--success)" strokeWidth={2.5} strokeLinecap="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
                   <span style={{ fontFamily: 'var(--mono)', fontSize: '11px', color: 'var(--success)' }}>
-                    Accepted · enrolled in cohort-01
+                    Accepted · {cohorts.find(c => c.id === selected.cohort_id)?.name ?? 'no cohort'}
                   </span>
                 </div>
               )}

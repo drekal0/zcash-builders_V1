@@ -3,14 +3,13 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { STAGE_META } from '@/lib/design-tokens'
-import { STAGE_MODULES, TOTAL_LESSONS, TOTAL_LABS, TOTAL_XP } from '@/lib/curriculum/outline'
-import { isPublished, LESSON_MAP } from '@/lib/curriculum/lessons'
+import { LESSON_META_MAP, STAGE_MODULES, TOTAL_LESSONS, TOTAL_LABS, TOTAL_XP } from '@/lib/curriculum/outline'
 import { createClient } from '@/lib/supabase/client'
 import { fetchPublishedCustomLessons, type CustomLessonSummary } from '@/lib/curriculum/custom-lessons'
 
 // ─── Curriculum data ──────────────────────────────────────────────────────────
-// Built from the single source of truth in outline.ts. A lesson is shown as a
-// link once its content is published; unpublished lessons render inert.
+// Built from the single source of truth in outline.ts. Every lesson
+// links to its page, which checks access.
 const CURRICULUM = (['00', '01', '02', '03'] as const).map(stage => ({
   stage,
   weeks: (STAGE_MODULES[stage] ?? []).map(m => ({
@@ -21,7 +20,6 @@ const CURRICULUM = (['00', '01', '02', '03'] as const).map(stage => ({
       title: l.title,
       duration: l.duration,
       xp: l.xp,
-      published: isPublished(l.id),
     })),
     lab: m.lab,
   })),
@@ -37,12 +35,11 @@ const STAGE_TABS = [
 
 // ─── Lesson row ───────────────────────────────────────────────────────────────
 function LessonRow({ lesson, index, stageId }: {
-  lesson: { id: string; title: string; duration: number; xp: number; published: boolean }
+  lesson: { id: string; title: string; duration: number; xp: number }
   index: number
   stageId: string
 }) {
   const accent = `var(--stage-${stageId})`
-  const published = lesson.published
 
   const inner = (
     <div style={{
@@ -51,12 +48,11 @@ function LessonRow({ lesson, index, stageId }: {
       gap: '12px',
       padding: '10px 16px',
       borderRadius: '8px',
-      opacity: published ? 1 : 0.5,
-      cursor: published ? 'pointer' : 'default',
+      cursor: 'pointer',
       transition: 'background 0.15s',
       textDecoration: 'none',
     }}
-    onMouseEnter={e => { if (published) (e.currentTarget as HTMLDivElement).style.background = 'var(--bg-3)' }}
+    onMouseEnter={e => { (e.currentTarget as HTMLDivElement).style.background = 'var(--bg-3)' }}
     onMouseLeave={e => { (e.currentTarget as HTMLDivElement).style.background = 'transparent' }}
     >
       {/* number circle */}
@@ -80,18 +76,12 @@ function LessonRow({ lesson, index, stageId }: {
       <span style={{
         flex: 1,
         fontSize: '13px',
-        color: published ? 'var(--ink-2)' : 'var(--ink-4)',
+        color: 'var(--ink-2)',
         fontWeight: 400,
       }}>
         {lesson.title}
       </span>
 
-      {/* status pill — only when not yet published */}
-      {!published && (
-        <span className="pill" style={{ color: 'var(--ink-5)', borderColor: 'var(--line-2)', background: 'transparent' }}>
-          SOON
-        </span>
-      )}
 
       {/* duration */}
       <span style={{ fontFamily: 'var(--mono)', fontSize: '11px', color: 'var(--ink-4)', minWidth: '28px', textAlign: 'right' }}>
@@ -111,7 +101,6 @@ function LessonRow({ lesson, index, stageId }: {
     </div>
   )
 
-  if (!published) return inner
   return (
     <Link href={`/learn/${lesson.id}`} style={{ textDecoration: 'none', display: 'block' }}>
       {inner}
@@ -170,7 +159,7 @@ export default function LearnPage() {
     if (!client) return
     let cancelled = false
     fetchPublishedCustomLessons(client).then(({ lessons, error }) => {
-      if (!cancelled && !error) setCustomLessons(lessons.filter(lesson => !LESSON_MAP.has(lesson.id)))
+      if (!cancelled && !error) setCustomLessons(lessons.filter(lesson => !LESSON_META_MAP.has(lesson.id)))
     })
     return () => { cancelled = true }
   }, [])
@@ -367,7 +356,7 @@ export default function LearnPage() {
                 {stageCustomLessons.filter(lesson => lesson.week === week).map((lesson, index) => (
                   <LessonRow
                     key={lesson.id}
-                    lesson={{ ...lesson, published: true }}
+                    lesson={lesson}
                     index={index}
                     stageId={activeStage}
                   />

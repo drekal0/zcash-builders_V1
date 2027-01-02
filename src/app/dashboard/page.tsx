@@ -10,9 +10,10 @@ import Sidebar from '@/components/nav/Sidebar'
 import Crest from '@/components/ui/Crest'
 import type { Profile, LabSubmission, LabStatus } from '@/types'
 import { STAGE_META } from '@/lib/design-tokens'
-import { LESSON_MAP } from '@/lib/curriculum/lessons'
-import type { LabMeta, LessonMeta } from '@/lib/curriculum/outline'
-import { fetchCohortProgram, type CohortProgram } from '@/lib/curriculum/cohort-program'
+import { LESSON_META_MAP, type LabMeta, type LessonMeta } from '@/lib/curriculum/outline'
+import { fetchAccess, fetchCohortProgram, runsCohort, type CohortProgram } from '@/lib/curriculum/cohort-program'
+import type { Access } from '@/lib/curriculum/pace'
+import LearnerStatus from '@/components/learn/LearnerStatus'
 
 // ── curriculum ────────────────────────────────────────────────
 // The dashboard renders the cohort's PROGRAM: its sessions (days or weeks),
@@ -73,7 +74,7 @@ function LabPanel({ lab, stageColor, submission, autoReview, onSubmit }: {
   const [error,      setError]      = useState<string | null>(null)
 
   const status = submission ? LAB_STATUS[submission.status] : null
-  const relatedLesson = LESSON_MAP.get(lab.lessonId)
+  const relatedLesson = LESSON_META_MAP.get(lab.lessonId)
   // A reviewer asking for changes reopens the form for a resubmission
   const canSubmit = !submission || submission.status === 'revision_requested'
 
@@ -201,6 +202,7 @@ export default function DashboardPage() {
   const [labSubs,      setLabSubs]      = useState<Record<string, LabSubmission>>({})
   const [openStages,   setOpenStages]   = useState<Set<string>>(new Set())
   const [course,       setCourse]       = useState<CohortProgram | null>(null)
+  const [access,       setAccess]       = useState<Access | null>(null)
 
   useEffect(() => {
     if (!client) { router.push('/login'); return }
@@ -225,8 +227,10 @@ export default function DashboardPage() {
       setProfile(p)
 
       const loaded = await fetchCohortProgram(client, p.cohort_id)
+      const myAccess = await fetchAccess(client, p, loaded.leadId)
       if (cancelled) return
       setCourse(loaded)
+      setAccess(myAccess)
 
       const done = new Set<string>(
         ((progressRes.data ?? []) as { lesson_id: string }[]).map(r => r.lesson_id),
@@ -265,6 +269,7 @@ export default function DashboardPage() {
       }, { onConflict: 'user_id,lab_id' })
       .select()
       .single()
+    if (error?.code === '42501') return 'Your access to this cohort has ended, so labs cannot be submitted.'
     if (error || !data) return 'Could not submit your lab — please try again.'
     const submission = data as LabSubmission
     setLabSubs(prev => ({ ...prev, [lab.id]: submission }))
@@ -304,7 +309,7 @@ export default function DashboardPage() {
     })
   }
 
-  if (loading || !course) return (
+  if (loading || !course || !access) return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', gap: '10px', color: 'var(--ink-4)', fontFamily: 'var(--mono)', fontSize: '12px' }}>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} style={{ animation: 'spin 0.7s linear infinite' }}>
         <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
@@ -379,8 +384,12 @@ export default function DashboardPage() {
           </div>
         </div>
 
+        {profile?.cohort_id && !runsCohort(profile, course.leadId) && (
+          <LearnerStatus course={course} access={access} completedIds={completedIds} />
+        )}
+
         {/* Continue where you left off */}
-        {nextLesson ? (
+        {access.ended ? null : nextLesson ? (
           <Link href={`/learn/${nextLesson.id}`}
             style={{ display: 'flex', alignItems: 'center', gap: '18px', padding: '18px 22px', marginBottom: '24px', background: 'radial-gradient(130% 150% at 90% -30%, var(--gold-faint) 0%, transparent 55%), var(--bg-1)', border: '1px solid var(--gold-dim)', borderRadius: '14px', textDecoration: 'none', boxShadow: 'var(--glow)' }}>
             <span className="crest-glow" style={{ flexShrink: 0 }}>

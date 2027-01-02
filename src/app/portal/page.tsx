@@ -10,7 +10,9 @@ import Sidebar from '@/components/nav/Sidebar'
 import { QuickStartsPrompt } from '@/components/quick-starts/QuickStartsPrompt'
 import type { ChatMessage, Profile } from '@/types'
 import { achievements as ACHIEVEMENTS, STAGE_META } from '@/lib/design-tokens'
-import { fetchCohortProgram, type CohortProgram } from '@/lib/curriculum/cohort-program'
+import { fetchAccess, fetchCohortProgram, runsCohort, type CohortProgram } from '@/lib/curriculum/cohort-program'
+import type { Access } from '@/lib/curriculum/pace'
+import LearnerStatus from '@/components/learn/LearnerStatus'
 
 // ── helpers ──────────────────────────────────────────────────
 function initials(name: string) {
@@ -84,6 +86,7 @@ export default function PortalPage() {
   const [msgInput,      setMsgInput]      = useState('')
   const [sending,       setSending]       = useState(false)
   const [chatError,     setChatError]     = useState('')
+  const [access,        setAccess]        = useState<Access | null>(null)
   const [editOpen,      setEditOpen]      = useState(false)
   const [editForm,      setEditForm]      = useState<Partial<Profile>>({})
   const [saving,        setSaving]        = useState(false)
@@ -114,6 +117,7 @@ export default function PortalPage() {
     setSubmittedLabs(new Set((labRes.data ?? []).map(r => r.lab_id as string)))
     if (leaderRes.data)  setLeaderboard(leaderRes.data)
     setMessages(msgsRes.data || [])
+    if (profileRes.data) setAccess(await fetchAccess(client, profileRes.data, loaded.leadId))
     setLoading(false)
   }
 
@@ -206,6 +210,7 @@ export default function PortalPage() {
     </div>
   )
 
+  const accessEnded = !!access?.ended
   const lvl = xpToLevel(profile?.xp || 0)
   // Everything is counted from the cohort's program, like the dashboard.
   const lessons          = course?.lessons ?? []
@@ -252,6 +257,10 @@ export default function PortalPage() {
             {/* Not in a cohort yet: point to the open guides */}
             {profile && !profile.cohort_id && (
               <div style={{ marginBottom: '20px' }}><QuickStartsPrompt /></div>
+            )}
+
+            {profile?.cohort_id && course && access && !runsCohort(profile, course.leadId) && (
+              <LearnerStatus course={course} access={access} completedIds={completedIds} showNext />
             )}
 
             {/* Profile card */}
@@ -438,6 +447,8 @@ export default function PortalPage() {
                   <span style={{ fontSize: '12px', color: 'var(--ink-5)', fontFamily: 'var(--mono)', lineHeight: 1.7 }}>
                     {!profile?.cohort_id
                       ? <>Chat is available after you join a cohort.</>
+                      : accessEnded
+                      ? <>Your access to this cohort has ended, so the chat is closed.</>
                       : <>No messages yet.<br />Be the first to say hi.</>}
                   </span>
                 </div>
@@ -463,8 +474,8 @@ export default function PortalPage() {
             {/* Message input */}
             <form onSubmit={sendMessage} style={{ padding: '12px 16px', borderTop: '1px solid var(--line)', display: 'flex', gap: '8px' }}>
               <input type="text" value={msgInput} onChange={e => setMsgInput(e.target.value)}
-                placeholder={profile?.cohort_id ? `#${activeChannel}` : 'Join a cohort to chat'}
-                disabled={!profile?.cohort_id || sending}
+                placeholder={accessEnded ? 'Chat is closed' : profile?.cohort_id ? `#${activeChannel}` : 'Join a cohort to chat'}
+                disabled={!profile?.cohort_id || accessEnded || sending}
                 style={{ flex: 1, background: 'var(--bg-3)', border: '1px solid var(--line-2)', color: 'var(--ink)', padding: '8px 11px', borderRadius: '7px', fontSize: '12px', fontFamily: 'var(--sans)', outline: 'none', minHeight: '36px' }}
                 onFocus={e => e.target.style.borderColor = 'var(--gold)'}
                 onBlur={e => e.target.style.borderColor = 'var(--line-2)'}

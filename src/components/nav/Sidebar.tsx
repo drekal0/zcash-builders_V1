@@ -98,6 +98,7 @@ export default function Sidebar({ role = 'student', userName = 'Student', userIn
   const [learnExpanded, setLearnExpanded] = useState(() => isLearnRoute(pathname))
   const [signingOut, setSigningOut] = useState(false)
   const [myCohorts, setMyCohorts] = useState<{ id: string; name: string }[]>([])
+  const [hasEnded, setHasEnded] = useState(false)   // access to one of their cohorts ended
   const [switching, setSwitching] = useState(false)
   const [switchError, setSwitchError] = useState('')
   const [previousPathname, setPreviousPathname] = useState(pathname)
@@ -142,6 +143,7 @@ export default function Sidebar({ role = 'student', userName = 'Student', userIn
         if (e.cohorts && !ended) open.set(e.cohorts.id, e.cohorts)
       }
       setMyCohorts([...open.values()])
+      setHasEnded(data.some(e => e.cohorts && !open.has(e.cohorts.id)))
     }
     loadCohorts()
     return () => { cancelled = true }
@@ -372,7 +374,7 @@ export default function Sidebar({ role = 'student', userName = 'Student', userIn
         <div style={{ flex: 1 }} />
 
         {/* Cohort switcher — only for people in more than one cohort */}
-        {myCohorts.length > 1 && (
+        {(myCohorts.length > 1 || (hasEnded && myCohorts.some(c => c.id !== cohort))) && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
             <label htmlFor="sidebar-cohort" style={{ fontFamily: 'var(--mono)', fontSize: '10px', color: 'var(--ink-4)', padding: '0 2px' }}>
               {switching ? 'Switching…' : 'Your cohort'}

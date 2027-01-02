@@ -6,11 +6,10 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import Sidebar from '@/components/nav/Sidebar'
-import { RouteNotFound } from '@/components/RouteStates'
-import { LESSON_MAP } from '@/lib/curriculum/lessons'
+import type { Lesson } from '@/lib/curriculum/lessons'
 import { fetchCohortProgram } from '@/lib/curriculum/cohort-program'
 import { neighbours } from '@/lib/curriculum/program-lessons'
-import { fetchLessonVideos, fetchPublishedCustomLesson, toLesson, type LessonVideo } from '@/lib/curriculum/custom-lessons'
+import { fetchLessonVideos, type LessonVideo } from '@/lib/curriculum/custom-lessons'
 import type { Profile } from '@/types'
 
 /* ─── Palette tokens ─────────────────────────────────────────── */
@@ -66,25 +65,23 @@ const LESSON_HTML_POLICY: Config = {
 
 const subscribeToNothing = () => () => {}
 
-export default function LessonPage({ lessonId }: { lessonId: string }) {
+// The server page checks access and passes the one lesson to show.
+export default function LessonPage({ lesson }: { lesson: Lesson }) {
+  const lessonId = lesson.id
   const router = useRouter()
   const supabase = createClient()
 
-  const staticLesson = LESSON_MAP.get(lessonId)
-
   const [profile, setProfile] = useState<Profile | null>(null)
   const [loading, setLoading] = useState(true)
-  const [customLesson, setCustomLesson] = useState<ReturnType<typeof toLesson> | null>(null)
   const [lessonVideos, setLessonVideos] = useState<LessonVideo[]>([])
   const [completed, setCompleted] = useState(false)
   const [marking, setMarking] = useState(false)
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null)
   const [stageLessons, setStageLessons] = useState<{ id: string; title: string; completed: boolean }[]>([])
   const [place, setPlace] = useState<{ session: string; prev?: string; next?: string } | null>(null)
-  const lesson = staticLesson ?? customLesson
   const sanitizedContent = useSyncExternalStore(
     subscribeToNothing,
-    () => lesson ? DOMPurify.sanitize(lesson.content, LESSON_HTML_POLICY) as string : '',
+    () => DOMPurify.sanitize(lesson.content, LESSON_HTML_POLICY) as string,
     () => '',
   )
 
@@ -92,9 +89,6 @@ export default function LessonPage({ lessonId }: { lessonId: string }) {
   useEffect(() => {
     let cancelled = false
     ;(async () => {
-      setLoading(true)
-      setCustomLesson(null)
-      setLessonVideos([])
       if (!supabase) { router.push('/'); return }
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) { router.push('/'); return }
@@ -109,41 +103,40 @@ export default function LessonPage({ lessonId }: { lessonId: string }) {
       if (cancelled) return
       setProfile(p)
 
-      const [customLessonResult, course, videosResult] = await Promise.all([
-        staticLesson ? Promise.resolve({ lesson: null }) : fetchPublishedCustomLesson(supabase, lessonId),
+      const [course, videosResult] = await Promise.all([
         fetchCohortProgram(supabase, p.cohort_id),
         fetchLessonVideos(supabase, lessonId),
       ])
       if (cancelled) return
 
-      const activeLesson = staticLesson ?? (customLessonResult.lesson ? toLesson(customLessonResult.lesson) : null)
-      if (!staticLesson && activeLesson) setCustomLesson(activeLesson)
       setLessonVideos(videosResult.videos)
-      if (!activeLesson) { setLoading(false); return }
 
       /* ── Where this lesson sits in the cohort's program ── */
-      const inProgram = course.lessons.find(l => l.id === activeLesson.id)
+      const inProgram = course.lessons.find(l => l.id === lessonId)
       setPlace(inProgram
         ? { session: course.sessionOf.get(inProgram.module) ?? '', ...neighbours(course.lessons.map(l => l.id), inProgram.id) }
         : null)
 
       /* ── Progress through the program's lessons in this stage ── */
-      const stageList = course.lessons.filter(l => l.stage === activeLesson.stage)
+      const stageList = course.lessons.filter(l => l.stage === lesson.stage)
       const { data: progressRows } = await supabase
         .from('lesson_progress')
         .select('lesson_id, completed')
         .eq('user_id', user.id)
-        .in('lesson_id', [activeLesson.id, ...stageList.map(l => l.id)])
+        .in('lesson_id', [lessonId, ...stageList.map(l => l.id)])
 
       if (cancelled) return
       const completedSet = new Set((progressRows ?? []).filter((r: {lesson_id: string; completed: boolean}) => r.completed).map((r: {lesson_id: string; completed: boolean}) => r.lesson_id))
-      setCompleted(completedSet.has(activeLesson.id))
+      setCompleted(completedSet.has(lessonId))
       setStageLessons(stageList.map(l => ({ id: l.id, title: l.title, completed: completedSet.has(l.id) })))
 
       setLoading(false)
+
+      /* Record that the lesson was opened. Nothing on the page waits for this. */
+      if (!completedSet.has(lessonId)) await supabase.rpc('start_lesson', { p_lesson_id: lessonId })
     })()
     return () => { cancelled = true }
-  }, [lessonId, router, staticLesson, supabase])
+  }, [lesson.stage, lessonId, router, supabase])
 
   const showToast = (msg: string, type: 'success' | 'error') => {
     setToast({ msg, type })
@@ -153,67 +146,26 @@ export default function LessonPage({ lessonId }: { lessonId: string }) {
   /* ── Mark complete ── */
   const markAsDone = () => {
     setCompleted(true)
-    setStageLessons((prev: typeof stageLessons) => prev.map(l => l.id === lesson!.id ? { ...l, completed: true } : l))
+    setStageLessons((prev: typeof stageLessons) => prev.map(l => l.id === lesson.id ? { ...l, completed: true } : l))
     setMarking(false)
   }
 
   const markComplete = async () => {
-    if (!supabase || !profile || !lesson || marking || completed) return
+    if (!supabase || !profile || marking || completed) return
     setMarking(true)
 
-    /* Preferred path: the server awards XP from its own catalog, so the total
-       can't be forged by the client. */
-    const { data: rpc, error: rpcErr } = await supabase.rpc('complete_lesson', { p_lesson_id: lesson.id })
-
-    if (!rpcErr) {
-      const res = (rpc ?? {}) as { ok?: boolean; xp?: number; awarded?: number; message?: string }
-      if (!res.ok) {
-        showToast(res.message || 'Could not complete the lesson — try again', 'error')
-        setMarking(false)
-        return
-      }
-      if (typeof res.xp === 'number') {
-        setProfile((p: Profile | null) => p ? { ...p, xp: res.xp! } : p)
-      }
-      showToast((res.awarded ?? 0) > 0 ? `+${res.awarded} XP earned! Lesson complete 🎉` : 'Lesson complete 🎉', 'success')
-      markAsDone()
-      return
-    }
-
-    /* Fallback for before the server-side XP migration is applied: write directly.
-       Once the migration is in place the RPC above always handles it, and these
-       direct writes are rejected by the guard trigger. */
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) { setMarking(false); return }
-
-    const { error: progressErr } = await supabase
-      .from('lesson_progress')
-      .upsert({
-        user_id: user.id,
-        stage: lesson.stage,
-        lesson_id: lesson.id,
-        completed: true,
-        completed_at: new Date().toISOString(),
-      }, { onConflict: 'user_id,lesson_id' })
-
-    if (progressErr) {
-      showToast('Could not save progress — try again', 'error')
+    /* The server checks access and awards XP from its own catalog. */
+    const { data, error } = await supabase.rpc('complete_lesson', { p_lesson_id: lesson.id })
+    const res = (data ?? {}) as { ok?: boolean; xp?: number; awarded?: number; message?: string }
+    if (error || !res.ok) {
+      showToast(res.message || 'Could not complete the lesson — try again', 'error')
       setMarking(false)
       return
     }
-
-    const { error: xpErr } = await supabase
-      .from('profiles')
-      .update({ xp: (profile.xp ?? 0) + lesson.xp })
-      .eq('id', user.id)
-
-    if (xpErr) {
-      showToast('Progress saved — XP update failed', 'error')
-    } else {
-      setProfile((p: Profile | null) => p ? { ...p, xp: (p.xp ?? 0) + lesson.xp } : p)
-      showToast(`+${lesson.xp} XP earned! Lesson complete 🎉`, 'success')
+    if (typeof res.xp === 'number') {
+      setProfile((p: Profile | null) => p ? { ...p, xp: res.xp! } : p)
     }
-
+    showToast((res.awarded ?? 0) > 0 ? `+${res.awarded} XP earned! Lesson complete 🎉` : 'Lesson complete 🎉', 'success')
     markAsDone()
   }
 
@@ -227,11 +179,6 @@ export default function LessonPage({ lessonId }: { lessonId: string }) {
         </div>
       </div>
     )
-  }
-
-  /* ─── 404 ─── */
-  if (!lesson) {
-    return <RouteNotFound />
   }
 
   const stage = lesson.stage

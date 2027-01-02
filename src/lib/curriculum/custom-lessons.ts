@@ -14,10 +14,6 @@ export interface CustomLessonSummary {
   module_key: string | null
 }
 
-export interface CustomLessonRecord extends CustomLessonSummary {
-  content: string
-}
-
 export interface LessonVideo {
   id: string
   lesson_id: string
@@ -26,9 +22,10 @@ export interface LessonVideo {
   position: number
 }
 
-export function toLesson(lesson: CustomLessonRecord): Lesson {
+export function toLesson(lesson: CustomLessonSummary, content: string): Lesson {
   return {
     ...lesson,
+    content,
     module: lesson.module_key ?? `custom-${lesson.stage}-${lesson.week}`,
     subtitle: lesson.subtitle ?? undefined,
     prev: undefined,
@@ -51,12 +48,19 @@ export async function fetchPublishedCustomLessons(client: SupabaseClient) {
 export async function fetchPublishedCustomLesson(client: SupabaseClient, lessonId: string) {
   const { data, error } = await client
     .from('custom_lessons')
-    .select('id, stage, week, title, subtitle, type, xp, duration, module_key, content')
+    .select('id, stage, week, title, subtitle, type, xp, duration, module_key')
     .eq('id', lessonId)
     .eq('published', true)
     .maybeSingle()
 
-  return { lesson: (data as CustomLessonRecord | null) ?? null, error }
+  return { lesson: (data as CustomLessonSummary | null) ?? null, error }
+}
+
+// The database only returns the text to someone with access.
+export async function fetchCustomLessonContent(client: SupabaseClient, lessonId: string): Promise<string> {
+  const { data, error } = await client.rpc('custom_lesson_content', { p_lesson_id: lessonId })
+  if (error || data === null) throw new Error('Could not load the lesson')
+  return data as string
 }
 
 export async function fetchLessonVideos(client: SupabaseClient, lessonId: string) {

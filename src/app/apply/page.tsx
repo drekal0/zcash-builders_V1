@@ -7,6 +7,8 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { TurnstileChallenge } from '@/components/TurnstileChallenge'
 import { REGION_LABELS, type Region } from '@/types'
+import { accessRule, plural } from '@/lib/curriculum/pace'
+import { DEFAULT_PROGRAM_ID, PROGRAM_PRESET_MAP } from '@/lib/curriculum/programs'
 
 const ZcashLogo = () => (
   <svg width="32" height="32" viewBox="0 0 1080 1080" xmlns="http://www.w3.org/2000/svg">
@@ -37,25 +39,47 @@ interface PublicCohort {
   name: string
   region: string | null
   description: string | null
+  program_id?: string | null
+  progress_window_days?: number | null
+}
+
+// How long the cohort runs, such as "8 weeks". Visitors cannot read an
+// organizer's own programs, so for those the length is unknown here.
+function cohortLength(cohort: PublicCohort) {
+  const program = PROGRAM_PRESET_MAP.get(cohort.program_id ?? DEFAULT_PROGRAM_ID)
+  return program ? plural(program.length, program.unit) : null
 }
 
 function regionName(region: string | null) {
   return region ? REGION_LABELS[region as Region] ?? region : ''
 }
 
-async function fetchOpenCohorts(): Promise<{ cohorts: PublicCohort[]; error: string }> {
+// Someone whose access ended arrives with their cohort in the address. They may
+// return to it even when it no longer takes newcomers; the server checks this too.
+async function fetchOpenCohorts(): Promise<{ cohorts: PublicCohort[]; requested: string; error: string }> {
   const client = createClient()
-  if (!client) return { cohorts: [], error: 'Service not available. Please try again later.' }
+  if (!client) return { cohorts: [], requested: '', error: 'Service not available. Please try again later.' }
 
+  // Everything, so the form still opens if the database is one release behind.
   const { data, error } = await client
     .from('cohorts')
-    .select('id, name, region, description')
+    .select('*')
     .eq('is_public', true)
     .eq('status', 'open')
     .order('name')
+  if (error) return { cohorts: [], requested: '', error: 'We could not load open cohorts. Please refresh the page and try again.' }
 
-  if (error) return { cohorts: [], error: 'We could not load open cohorts. Please refresh the page and try again.' }
-  return { cohorts: data ?? [], error: '' }
+  const cohorts: PublicCohort[] = data ?? []
+  const requested = new URLSearchParams(window.location.search).get('cohort') ?? ''
+  const { data: { session } } = await client.auth.getSession()
+  if (requested && session && !cohorts.some(c => c.id === requested)) {
+    const [mine, cohort] = await Promise.all([
+      client.from('enrollments').select('id').eq('user_id', session.user.id).eq('cohort_id', requested).limit(1),
+      client.from('cohorts').select('*').eq('id', requested).maybeSingle(),
+    ])
+    if (mine.data?.length && cohort.data && cohort.data.status !== 'completed') cohorts.push(cohort.data)
+  }
+  return { cohorts, requested: cohorts.some(c => c.id === requested) ? requested : '', error: '' }
 }
 
 export default function ApplyPage() {
@@ -113,7 +137,7 @@ export default function ApplyPage() {
         setForm(current => ({
           ...current,
           name: current.name || displayName?.trim() || '',
-          email: current.email || user.email || '',
+          email: user.email || current.email,
           github: current.github || githubUsername?.trim() || '',
         }))
       }
@@ -131,7 +155,7 @@ export default function ApplyPage() {
       if (!active) return
       setCohorts(result.cohorts)
       setCohortsError(result.error)
-      setSelectedCohortId(result.cohorts.length === 1 ? result.cohorts[0].id : '')
+      setSelectedCohortId(result.requested || (result.cohorts.length === 1 ? result.cohorts[0].id : ''))
       setCohortsLoading(false)
     })
     return () => { active = false }
@@ -159,33 +183,20 @@ export default function ApplyPage() {
 
     setLoading(true)
 
-    const client = createClient()
-    if (!client) { setError('Service not available. Please try again later.'); setLoading(false); return; }
-
-    const { data: currentCohort, error: cohortCheckError } = await client
-      .from('cohorts')
-      .select('id, name')
-      .eq('id', selectedCohortId)
-      .eq('is_public', true)
-      .eq('status', 'open')
-      .maybeSingle()
-
-    if (cohortCheckError) {
+    const latest = await fetchOpenCohorts()
+    const currentCohort = latest.cohorts.find(cohort => cohort.id === selectedCohortId)
+    if (latest.error) {
       setError('We could not verify that cohort is still open. Please try again.')
       setLoading(false)
       return
     }
 
     if (!currentCohort) {
-      const latest = await fetchOpenCohorts()
       setCohorts(latest.cohorts)
-      setCohortsError(latest.error)
       setSelectedCohortId(latest.cohorts.length === 1 ? latest.cohorts[0].id : '')
-      setError(latest.error
-        ? 'The cohort list could not be refreshed, so your application was not submitted. Please refresh and try again.'
-        : latest.cohorts.length > 0
-          ? 'That cohort is no longer accepting applications. The available cohort list has been refreshed; review it and submit again.'
-          : 'That cohort is no longer accepting applications, and no other public cohorts are open right now.')
+      setError(latest.cohorts.length > 0
+        ? 'That cohort is no longer accepting applications. The available cohort list has been refreshed; review it and submit again.'
+        : 'That cohort is no longer accepting applications, and no other public cohorts are open right now.')
       setLoading(false)
       return
     }
@@ -248,6 +259,10 @@ export default function ApplyPage() {
     marginBottom: '6px',
   }
 
+  const selected = cohorts.find(cohort => cohort.id === selectedCohortId)
+  const length = selected && cohortLength(selected)
+  const rule = accessRule(selected?.progress_window_days)
+
   // Success state
   if (submitted) {
     return (
@@ -301,7 +316,7 @@ export default function ApplyPage() {
             Apply to Zcash <em style={{ fontStyle: 'italic', color: 'var(--gold)' }}>Builders</em>
           </h1>
           <p style={{ fontSize: '14px', color: 'var(--ink-3)', lineHeight: 1.7 }}>
-            8 weeks · Free · Fully remote. We welcome developers at all levels — you don&apos;t need blockchain experience, just programming experience and genuine curiosity about privacy technology.
+            {length ? `${length} · ` : ''}Free · Fully remote. We welcome developers at all levels — you don&apos;t need blockchain experience, just programming experience and genuine curiosity about privacy technology.
           </p>
         </div>
 
@@ -310,7 +325,10 @@ export default function ApplyPage() {
           <div style={{ fontFamily: 'var(--mono)', fontSize: '10px', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-4)' }}>Before you apply</div>
           <div style={{ fontSize: '13px', color: 'var(--ink-2)', lineHeight: 1.7 }}>
             ✓ &nbsp;Some programming experience (any language)<br/>
-            ✓ &nbsp;About 5 hours per week for 8 weeks<br/>
+            {length?.includes('day')
+              ? <>✓ &nbsp;Time to take part on all {length}</>
+              : <>✓ &nbsp;About 5 hours per week{length ? ` for ${length}` : ''}</>}<br/>
+            {rule && <>✓ &nbsp;{rule}<br/></>}
             ✓ &nbsp;A GitHub account<br/>
             ✓ &nbsp;No real ZEC required — final project demos run on testnet or local regtest
           </div>
@@ -324,7 +342,7 @@ export default function ApplyPage() {
               <span role="status">Checking your sign-in…</span>
             ) : signedInEmail ? (
               <>
-                {githubAccount ? 'Signed in with GitHub' : 'Signed in'} as <strong>{signedInEmail}</strong>. Use this email on your application so the team lead can enroll this account when they accept you.
+                {githubAccount ? 'Signed in with GitHub' : 'Signed in'} as <strong>{signedInEmail}</strong>. Your application uses this email, so this account is enrolled when you are accepted.
               </>
             ) : (
               <>
@@ -401,7 +419,8 @@ export default function ApplyPage() {
                 onChange={e => update('email', e.target.value)}
                 placeholder="amara@example.com"
                 required
-                style={inputStyle}
+                readOnly={!!signedInEmail}
+                style={signedInEmail ? { ...inputStyle, color: 'var(--ink-4)' } : inputStyle}
                 onFocus={e => e.target.style.borderColor = 'var(--gold)'}
                 onBlur={e => e.target.style.borderColor = 'var(--line-2)'}
               />

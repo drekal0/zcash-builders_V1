@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import type { Profile, Application, Cohort, Region } from '@/types'
 import { REGION_LABELS } from '@/types'
+import ApplicantHistory from '@/components/admin/ApplicantHistory'
 
 // ─── tabs ────────────────────────────────────────────────────────────────────
 type Tab = 'overview' | 'applications' | 'students' | 'settings'
@@ -590,6 +591,8 @@ export default function LeadAdminPage() {
                   </div>
                 )}
               </div>
+
+              <div className="mb-5"><ApplicantHistory key={selectedApp.id} applicationId={selectedApp.id} /></div>
 
               {/* admin notes */}
               <div className="mb-5">

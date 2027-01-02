@@ -5,9 +5,20 @@ export const dynamic = 'force-dynamic'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import { accessRule } from '@/lib/curriculum/pace'
 import { QuickStartsPrompt } from '@/components/quick-starts/QuickStartsPrompt'
 
-type ApplicationStatus = 'pending' | 'accepted' | 'waitlisted' | 'rejected'
+type ApplicationStatus = 'pending' | 'accepted' | 'waitlisted' | 'rejected' | 'ended'
+
+// The signed-in person's latest application, from get_my_application().
+interface MyApplication {
+  status: Exclude<ApplicationStatus, 'ended'>
+  cohort_id: string | null
+  cohort_name: string | null
+  progress_window_days: number | null
+  access_ended: boolean
+  can_reapply: boolean
+}
 
 const statusCopy: Record<ApplicationStatus, { title: string; message: string; color: string }> = {
   pending: {
@@ -30,12 +41,17 @@ const statusCopy: Record<ApplicationStatus, { title: string; message: string; co
     message: 'Your application was not selected for this cohort. Thank you for your interest.',
     color: 'var(--red)',
   },
+  ended: {
+    title: 'Access ended',
+    message: 'You did not complete a new lesson in time. Your progress and XP are saved, and you continue from where you stopped if you are accepted again.',
+    color: 'var(--ember)',
+  },
 }
 
 export default function ApplicationStatusPage() {
   const [loading, setLoading] = useState(true)
   const [signedIn, setSignedIn] = useState(false)
-  const [status, setStatus] = useState<ApplicationStatus | null>(null)
+  const [application, setApplication] = useState<MyApplication | null>(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -65,12 +81,12 @@ export default function ApplicationStatusPage() {
       }
 
       setSignedIn(true)
-      const { data, error: statusError } = await client.rpc('get_my_application_status')
+      const { data, error: statusError } = await client.rpc('get_my_application')
       if (!active) return
       if (statusError) {
         setError('We could not load your application status. Please try again later.')
-      } else if (typeof data === 'string' && data in statusCopy) {
-        setStatus(data as ApplicationStatus)
+      } else if (data) {
+        setApplication(data as MyApplication)
       }
       setLoading(false)
     }
@@ -78,6 +94,9 @@ export default function ApplicationStatusPage() {
     void loadStatus()
     return () => { active = false }
   }, [])
+
+  const status: ApplicationStatus | undefined = application?.access_ended ? 'ended' : application?.status
+  const rule = accessRule(application?.progress_window_days)
 
   const actionStyle: React.CSSProperties = {
     display: 'inline-flex',
@@ -120,12 +139,16 @@ export default function ApplicationStatusPage() {
           ) : status ? (
             <div aria-live="polite" style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
               <div>
-                <div style={{ fontFamily: 'var(--mono)', fontSize: '10px', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-4)', marginBottom: '6px' }}>Cohort 01</div>
+                <div style={{ fontFamily: 'var(--mono)', fontSize: '10px', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-4)', marginBottom: '6px' }}>{application?.cohort_name ?? 'Your application'}</div>
                 <h2 style={{ fontFamily: 'var(--serif)', fontSize: '24px', color: statusCopy[status].color, marginBottom: '6px' }}>{statusCopy[status].title}</h2>
                 <p style={{ fontSize: '13px', color: 'var(--ink-2)', lineHeight: 1.6 }}>{statusCopy[status].message}</p>
+                {status === 'accepted' && rule && (
+                  <p style={{ fontSize: '13px', color: 'var(--ink-2)', lineHeight: 1.6, marginTop: '8px' }}>{rule}</p>
+                )}
               </div>
               <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                 {status === 'accepted' && <Link href="/portal" style={{ ...actionStyle, background: 'var(--gold)', color: '#000' }}>Open learner portal</Link>}
+                {application?.can_reapply && <Link href={`/apply?cohort=${encodeURIComponent(application.cohort_id ?? '')}`} style={{ ...actionStyle, background: 'var(--gold)', color: '#000' }}>Apply again</Link>}
                 <button onClick={async () => { const client = createClient(); if (client) { await client.auth.signOut(); window.location.reload() } }} style={{ ...actionStyle, background: 'transparent', border: '1px solid var(--line-2)', color: 'var(--ink-2)', cursor: 'pointer' }}>Sign out</button>
               </div>
             </div>
