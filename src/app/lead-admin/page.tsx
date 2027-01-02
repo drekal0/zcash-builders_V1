@@ -167,6 +167,7 @@ export default function LeadAdminPage() {
   async function saveSettings(e: React.FormEvent) {
     e.preventDefault()
     if (!cohort || !client) return
+    if (settings.start_date && settings.end_date && settings.end_date < settings.start_date) return showToast(false, 'The end date is before the start date.')
     setSettingsSaving(true)
     const { data, error } = await client.rpc('update_regional_cohort', {
       p_cohort_id:    cohort.id,
@@ -606,7 +607,7 @@ export default function LeadAdminPage() {
                 />
               </div>
 
-              {selectedApp.status === 'pending' && (
+              {(selectedApp.status === 'pending' || selectedApp.status === 'waitlisted') && (
                 <div className="flex gap-3">
                   <button
                     onClick={() => acceptApp(selectedApp)}
@@ -625,7 +626,7 @@ export default function LeadAdminPage() {
                 </div>
               )}
 
-              {selectedApp.status !== 'pending' && (
+              {selectedApp.status !== 'pending' && selectedApp.status !== 'waitlisted' && (
                 <div className="text-sm text-[var(--ink-4)] text-center">
                   This application has already been {selectedApp.status}.
                 </div>

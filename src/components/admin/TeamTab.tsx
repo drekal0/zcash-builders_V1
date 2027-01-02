@@ -248,6 +248,7 @@ export default function TeamTab({ currentUserId, notify }: Props) {
           ))}
           <div style={{ fontFamily: 'var(--mono)', fontSize: '10px', color: 'var(--ink-5)' }}>
             Profiles have no email — search by name. Promoting sets the role to “admin”; grant capabilities above.
+            An organizer needs “Manage cohort” and “Manage applications”.
           </div>
         </div>
       </div>

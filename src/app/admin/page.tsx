@@ -9,6 +9,7 @@ import type { Application, Profile } from '@/types'
 import TeamTab from '@/components/admin/TeamTab'
 import CohortsTab from '@/components/admin/CohortsTab'
 import ContentTab from '@/components/admin/ContentTab'
+import { cohortHasEnded, cohortKindLabel } from '@/lib/cohorts'
 import type { AdminProfile } from '@/components/admin/shared'
 import ApplicantHistory from '@/components/admin/ApplicantHistory'
 
@@ -60,7 +61,7 @@ export default function AdminPage() {
   const [search, setSearch]             = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('')
   const [selected, setSelected]         = useState<Application | null>(null)
-  const [cohorts, setCohorts]           = useState<{ id: string; name: string; region?: string }[]>([])
+  const [cohorts, setCohorts]           = useState<{ id: string; name: string; region?: string; kind?: string; status: string; end_date?: string | null }[]>([])
   const [selectedCohort, setSelectedCohort] = useState('cohort-01')
   const [actionLoading, setActionLoading] = useState(false)
   const [actionMsg, setActionMsg]       = useState('')
@@ -87,7 +88,7 @@ export default function AdminPage() {
     const [appsRes, studentsRes, cohortsRes] = await Promise.all([
       client.from('applications').select('*').order('created_at', { ascending: false }),
       client.from('profiles').select('*').eq('role', 'student').order('enrolled_at', { ascending: false }),
-      client.from('cohorts').select('id, name, region').order('created_at', { ascending: true }),
+      client.from('cohorts').select('*').order('created_at', { ascending: true }),
     ])
 
     if (appsRes.data)     setApplications(appsRes.data)
@@ -157,7 +158,7 @@ export default function AdminPage() {
       }
     }
 
-    setTimeout(() => { setActionMsg(''); setActionIsError(false) }, 3500)
+    setTimeout(() => { setActionMsg(''); setActionIsError(false) }, 8000)
     setActionLoading(false)
   }
 
@@ -188,11 +189,11 @@ export default function AdminPage() {
       label: 'Overview',
       icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>,
     },
-    {
-      id: 'applicants',
+    ...(can('manage_applications') ? [{
+      id: 'applicants' as View,
       label: `Applicants (${total})`,
       icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>,
-    },
+    }] : []),
     {
       id: 'students',
       label: `Students (${enrolled})`,
@@ -203,7 +204,7 @@ export default function AdminPage() {
       label: 'Team',
       icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>,
     }] : []),
-    ...(can('review_labs') ? [{
+    ...(can('review_labs') || can('manage_cohort') ? [{
       id: 'cohorts' as View,
       label: 'Cohorts',
       icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round"><path d="M3 3h18v4H3zM3 10h18v4H3zM3 17h18v4H3z"/></svg>,
@@ -328,9 +329,9 @@ export default function AdminPage() {
               </div>
               <div style={{ fontSize: '13px', color: 'var(--ink-3)' }}>
                 {view === 'team' ? 'Admins, mentors & capabilities' :
-                 view === 'cohorts' ? 'Lab review settings' :
+                 view === 'cohorts' ? 'Cohort details & lab review' :
                  view === 'content' ? 'Supporting videos & custom lessons' :
-                 'Cohort 01 · 2026'}
+                 'All cohorts'}
               </div>
             </div>
             {actionMsg && (
@@ -353,9 +354,11 @@ export default function AdminPage() {
                   {/* Stat cards */}
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: '1px', background: 'var(--line)', border: '1px solid var(--line)', borderRadius: '10px', overflow: 'hidden' }}>
                     {[
+                      ...(can('manage_applications') ? [
                       { label: 'Total Applicants', val: total,    color: 'var(--gold)',    onClick: () => setView('applicants') },
                       { label: 'Pending Review',   val: pending,  color: 'var(--blue)',    onClick: () => { setView('applicants'); setStatusFilter('pending') } },
                       { label: 'Accepted',         val: accepted, color: 'var(--success)', onClick: () => { setView('applicants'); setStatusFilter('accepted') } },
+                      ] : []),
                       { label: 'Active Students',  val: enrolled, color: 'var(--purple)',  onClick: () => setView('students') },
                     ].map(s => (
                       <div key={s.label} onClick={s.onClick} style={{ background: 'var(--bg-1)', padding: '20px 18px', cursor: 'pointer', transition: 'background 0.15s' }}
@@ -369,7 +372,7 @@ export default function AdminPage() {
                   </div>
 
                   {/* Recent applications */}
-                  <div>
+                  {can('manage_applications') && <div>
                     <div style={{ fontFamily: 'var(--mono)', fontSize: '10px', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-4)', marginBottom: '12px' }}>
                       Recent Applications
                     </div>
@@ -402,12 +405,12 @@ export default function AdminPage() {
                         View all {applications.length} applicants →
                       </button>
                     )}
-                  </div>
+                  </div>}
                 </div>
               )}
 
               {/* ── APPLICANTS ── */}
-              {view === 'applicants' && (
+              {view === 'applicants' && can('manage_applications') && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                   {/* Toolbar */}
                   <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
@@ -512,8 +515,8 @@ export default function AdminPage() {
               )}
 
               {/* ── COHORTS ── */}
-              {view === 'cohorts' && can('review_labs') && (
-                <CohortsTab notify={notify} />
+              {view === 'cohorts' && (can('review_labs') || can('manage_cohort')) && (
+                <CohortsTab notify={notify} userId={me?.id ?? null} canManage={can('manage_cohort')} canReview={can('review_labs')} onChanged={fetchData} />
               )}
 
               {/* ── CONTENT ── */}
@@ -593,8 +596,8 @@ export default function AdminPage() {
                     onBlur={e => e.target.style.borderColor = 'var(--line-2)'}
                   >
                     {cohorts.map(c => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}{c.region ? ` · ${c.region}` : ''}
+                      <option key={c.id} value={c.id} disabled={cohortHasEnded(c)}>
+                        {c.name}{cohortKindLabel(c.kind) ? ` · ${cohortKindLabel(c.kind)}` : ''}{c.region ? ` · ${c.region}` : ''}{cohortHasEnded(c) ? ' (ended)' : ''}
                       </option>
                     ))}
                   </select>
@@ -615,6 +618,11 @@ export default function AdminPage() {
                     onBlur={e => e.target.style.borderColor = 'var(--line-2)'}
                   />
                 </div>
+              )}
+
+              {/* The page's own message is hidden behind this window. */}
+              {actionMsg && actionIsError && (
+                <div role="alert" style={{ fontSize: '13px', color: 'var(--red)', background: 'var(--red-faint)', border: '1px solid var(--red-dim)', padding: '10px 14px', borderRadius: '8px', lineHeight: 1.5 }}>{actionMsg}</div>
               )}
 
               {/* Action buttons — only for pending */}

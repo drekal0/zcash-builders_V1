@@ -1,35 +1,48 @@
 'use client'
 
-// Cohorts tab — set each cohort's lab review mode.
-// Visible when the current user is primary admin OR holds 'review_labs'.
+// Cohorts tab — create and edit cohorts ('manage_cohort') and set each cohort's
+// lab review mode ('review_labs'). The primary admin can do both.
 
 import { useEffect, useState, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { type Notify, Loading, Spinner, monoLabel, panelStyle } from './shared'
+import { plural } from '@/lib/curriculum/pace'
+import { PROGRAM_PRESETS } from '@/lib/curriculum/programs'
+import { cohortHasEnded, cohortKindLabel } from '@/lib/cohorts'
+import CohortForm, { type CohortRow } from './CohortForm'
+import { type Notify, Chip, Loading, Spinner, monoLabel, panelStyle } from './shared'
 
-type CohortRow = { id: string; name: string; region?: string | null; lab_review_mode: 'manual' | 'auto' }
+type ProgramRow = { id: string; name: string; length: number; unit: string }
+// Two presets share a name, so show how long each one is.
+const programOption = (p: ProgramRow) => ({ id: p.id, name: `${p.name} (${plural(p.length, p.unit)})` })
+const PRESETS = PROGRAM_PRESETS.map(programOption)
 
-type Props = { notify: Notify }
+type Props = { notify: Notify; userId: string | null; canManage: boolean; canReview: boolean; onChanged: () => void }
 
 const MODES: { id: 'manual' | 'auto'; label: string }[] = [
   { id: 'manual', label: 'Manual' },
   { id: 'auto',   label: 'Auto (evidence checks)' },
 ]
 
-export default function CohortsTab({ notify }: Props) {
+export default function CohortsTab({ notify, userId, canManage, canReview, onChanged }: Props) {
   const [loading, setLoading] = useState(true)
   const [cohorts, setCohorts] = useState<CohortRow[]>([])
+  const [seats, setSeats]     = useState<Record<string, number>>({})
+  const [programs, setPrograms] = useState(PRESETS)
+  const [editing, setEditing] = useState<CohortRow | 'new' | null>(null)
   const [busy, setBusy]       = useState<string | null>(null)
 
   const fetchCohorts = useCallback(async () => {
     const client = createClient()
     if (!client) return // null only during SSR/build; tab mounts with a valid client
-    const { data, error } = await client
-      .from('cohorts')
-      .select('id, name, region, lab_review_mode')
-      .order('id', { ascending: true })
-    if (error) notify(error.message, true)
-    setCohorts((data as CohortRow[] | null) ?? [])
+    const [cohortRes, seatRes, programRes] = await Promise.all([
+      client.from('cohorts').select('*').order('id', { ascending: true }),
+      client.rpc('cohort_seats'),
+      client.from('program_templates').select('id, name, length, unit').eq('is_preset', false),
+    ])
+    if (cohortRes.error) notify(cohortRes.error.message, true)
+    setCohorts((cohortRes.data as CohortRow[] | null) ?? [])
+    setSeats(Object.fromEntries(((seatRes.data ?? []) as { cohort_id: string; taken: number }[]).map(r => [r.cohort_id, r.taken])))
+    setPrograms([...PRESETS, ...((programRes.data ?? []) as ProgramRow[]).map(programOption)])
     setLoading(false)
   }, [notify])
 
@@ -52,10 +65,23 @@ export default function CohortsTab({ notify }: Props) {
 
   if (loading) return <Loading />
 
+  if (editing) {
+    return (
+      <CohortForm
+        cohort={editing === 'new' ? null : editing}
+        organizerId={userId}
+        programs={programs}
+        notify={notify}
+        onCancel={() => setEditing(null)}
+        onSaved={() => { setEditing(null); void fetchCohorts(); onChanged() }}
+      />
+    )
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {/* Explainer note */}
-      <div style={{
+      {canReview && <div style={{
         display: 'flex', alignItems: 'flex-start', gap: '10px', padding: '12px 14px',
         background: 'var(--gold-faint)', border: '1px solid var(--gold-dim)', borderRadius: '8px',
       }}>
@@ -65,9 +91,16 @@ export default function CohortsTab({ notify }: Props) {
           <strong style={{ color: 'var(--ink-2)' }}> Auto</strong> runs the configured evidence checks when a learner submits a lab.
           Passing checks approve the submission and award its catalog XP. Failed, unsupported, or inconclusive checks stay in the mentor review queue.
         </div>
-      </div>
+      </div>}
 
-      <div style={{ ...monoLabel }}>Cohorts ({cohorts.length})</div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+        <div style={{ ...monoLabel }}>Cohorts ({cohorts.length})</div>
+        {canManage && (
+          <button type="button" onClick={() => setEditing('new')} style={{ padding: '9px 16px', background: 'var(--gold)', color: '#000', fontWeight: 700, fontSize: '13px', border: 'none', borderRadius: '8px', minHeight: 'var(--touch-min)', cursor: 'pointer' }}>
+            New cohort
+          </button>
+        )}
+      </div>
 
       <div style={{ ...panelStyle, display: 'flex', flexDirection: 'column' }}>
         {cohorts.length === 0 ? (
@@ -78,14 +111,25 @@ export default function CohortsTab({ notify }: Props) {
             padding: '16px 18px', borderBottom: i < cohorts.length - 1 ? '1px solid var(--line)' : 'none',
           }}>
             <div style={{ flex: 1, minWidth: '160px' }}>
-              <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--ink-2)' }}>{c.name}</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '14px', fontWeight: 600, color: 'var(--ink-2)' }}>
+                {c.name}
+                {cohortKindLabel(c.kind) && <Chip label={cohortKindLabel(c.kind)} tone={c.kind === 'organizer' ? 'gold' : 'neutral'} />}
+                <Chip label={cohortHasEnded(c) ? 'ended' : c.status} tone={c.status === 'open' && !cohortHasEnded(c) ? 'success' : 'neutral'} />
+              </div>
               <div style={{ fontFamily: 'var(--mono)', fontSize: '10px', color: 'var(--ink-4)', marginTop: '3px' }}>
                 {c.id}{c.region ? ` · ${c.region}` : ''}
+                {c.id in seats && ` · seats taken: ${seats[c.id]}${c.max_students ? ` of ${c.max_students}` : ''}`}
               </div>
             </div>
 
+            {canManage && (
+              <button type="button" aria-label={`Edit ${c.name}`} onClick={() => setEditing(c)} style={{ padding: '8px 14px', background: 'transparent', color: 'var(--ink-2)', fontSize: '12px', border: '1px solid var(--line-2)', borderRadius: '8px', minHeight: 'var(--touch-min)', cursor: 'pointer' }}>
+                Edit
+              </button>
+            )}
+
             {/* Segmented mode control */}
-            <div
+            {canReview && <div
               role="group"
               aria-label={`Lab review mode for ${c.name}`}
               style={{ display: 'inline-flex', background: 'var(--bg-3)', border: '1px solid var(--line-2)', borderRadius: '8px', padding: '3px', gap: '3px' }}
@@ -115,7 +159,7 @@ export default function CohortsTab({ notify }: Props) {
                   </button>
                 )
               })}
-            </div>
+            </div>}
           </div>
         ))}
       </div>

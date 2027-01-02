@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { TurnstileChallenge } from '@/components/TurnstileChallenge'
 import { REGION_LABELS, type Region } from '@/types'
+import { cohortHasEnded, cohortKindLabel } from '@/lib/cohorts'
 import { accessRule, plural } from '@/lib/curriculum/pace'
 import { DEFAULT_PROGRAM_ID, PROGRAM_PRESET_MAP } from '@/lib/curriculum/programs'
 
@@ -41,6 +42,10 @@ interface PublicCohort {
   description: string | null
   program_id?: string | null
   progress_window_days?: number | null
+  kind?: string | null
+  status?: string | null
+  end_date?: string | null
+  full?: boolean
 }
 
 // How long the cohort runs, such as "8 weeks". Visitors cannot read an
@@ -50,8 +55,10 @@ function cohortLength(cohort: PublicCohort) {
   return program ? plural(program.length, program.unit) : null
 }
 
-function regionName(region: string | null) {
-  return region ? REGION_LABELS[region as Region] ?? region : ''
+// What to call the cohort: its name, who hosts it, and its region if it has one.
+function cohortTitle(cohort: PublicCohort) {
+  const region = cohort.region && cohort.region !== 'global' ? REGION_LABELS[cohort.region as Region] ?? cohort.region : ''
+  return [cohort.name, cohortKindLabel(cohort.kind), region].filter(Boolean).join(' · ')
 }
 
 // Someone whose access ended arrives with their cohort in the address. They may
@@ -61,15 +68,14 @@ async function fetchOpenCohorts(): Promise<{ cohorts: PublicCohort[]; requested:
   if (!client) return { cohorts: [], requested: '', error: 'Service not available. Please try again later.' }
 
   // Everything, so the form still opens if the database is one release behind.
-  const { data, error } = await client
-    .from('cohorts')
-    .select('*')
-    .eq('is_public', true)
-    .eq('status', 'open')
-    .order('name')
+  const [{ data, error }, full] = await Promise.all([
+    client.from('cohorts').select('*').eq('is_public', true).eq('status', 'open').order('name'),
+    client.rpc('full_cohorts'),
+  ])
   if (error) return { cohorts: [], requested: '', error: 'We could not load open cohorts. Please refresh the page and try again.' }
 
-  const cohorts: PublicCohort[] = data ?? []
+  const fullIds = (full.data ?? []) as string[]
+  const cohorts = ((data ?? []) as PublicCohort[]).filter(c => !cohortHasEnded(c)).map(c => ({ ...c, full: fullIds.includes(c.id) }))
   const requested = new URLSearchParams(window.location.search).get('cohort') ?? ''
   const { data: { session } } = await client.auth.getSession()
   if (requested && session && !cohorts.some(c => c.id === requested)) {
@@ -77,7 +83,7 @@ async function fetchOpenCohorts(): Promise<{ cohorts: PublicCohort[]; requested:
       client.from('enrollments').select('id').eq('user_id', session.user.id).eq('cohort_id', requested).limit(1),
       client.from('cohorts').select('*').eq('id', requested).maybeSingle(),
     ])
-    if (mine.data?.length && cohort.data && cohort.data.status !== 'completed') cohorts.push(cohort.data)
+    if (mine.data?.length && cohort.data && !cohortHasEnded(cohort.data)) cohorts.push(cohort.data)
   }
   return { cohorts, requested: cohorts.some(c => c.id === requested) ? requested : '', error: '' }
 }
@@ -369,7 +375,7 @@ export default function ApplyPage() {
               <div role="status" style={{ fontSize: '13px', color: 'var(--ink-3)', padding: '12px 14px', background: 'var(--bg-3)', border: '1px solid var(--line-2)', borderRadius: '8px' }}>There are no public cohorts accepting applications right now. Please check back later.</div>
             ) : cohorts.length === 1 ? (
               <div aria-live="polite" style={{ padding: '12px 14px', background: 'var(--bg-3)', border: '1px solid var(--line-2)', borderRadius: '8px' }}>
-                <div style={{ fontSize: '14px', color: 'var(--ink-2)', fontWeight: 600 }}>{cohorts[0].name}{cohorts[0].region ? ` · ${regionName(cohorts[0].region)}` : ''}</div>
+                <div style={{ fontSize: '14px', color: 'var(--ink-2)', fontWeight: 600 }}>{cohortTitle(cohorts[0])}</div>
                 {cohorts[0].description && <div style={{ fontSize: '12px', color: 'var(--ink-4)', marginTop: '4px', lineHeight: 1.5 }}>{cohorts[0].description}</div>}
                 <div style={{ fontSize: '11px', color: 'var(--ink-4)', marginTop: '6px' }}>Selected automatically because it is the only public cohort accepting applications.</div>
               </div>
@@ -385,12 +391,17 @@ export default function ApplyPage() {
                   onBlur={e => e.target.style.borderColor = 'var(--line-2)'}
                 >
                   <option value="" disabled>Select a cohort</option>
-                  {cohorts.map(cohort => <option key={cohort.id} value={cohort.id}>{cohort.name}{cohort.region ? ` · ${regionName(cohort.region)}` : ''}</option>)}
+                  {cohorts.map(cohort => <option key={cohort.id} value={cohort.id}>{cohortTitle(cohort)}{cohort.full ? ' (full)' : ''}</option>)}
                 </select>
                 {cohorts.find(cohort => cohort.id === selectedCohortId)?.description && (
                   <div style={{ fontSize: '12px', color: 'var(--ink-4)', marginTop: '6px', lineHeight: 1.5 }}>{cohorts.find(cohort => cohort.id === selectedCohortId)?.description}</div>
                 )}
               </>
+            )}
+            {selected?.full && (
+              <div role="status" style={{ fontSize: '12px', color: 'var(--ink-3)', marginTop: '8px', lineHeight: 1.5 }}>
+                All seats are taken right now. You can still apply, and you may be waitlisted until a seat opens.
+              </div>
             )}
           </div>
 

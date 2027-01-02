@@ -64,6 +64,9 @@ export interface Cohort {
   max_students: number | null   // null = uncapped / unlimited seats
   status: 'upcoming' | 'active' | 'open' | 'completed'
   is_public?: boolean
+  kind?: 'global' | 'organizer' | 'regional'
+  /** The admin who hosts an organizer cohort. */
+  organizer_id?: string | null
   /** Days to complete a new lesson before access ends. Empty: access does not end. */
   progress_window_days?: number | null
 }

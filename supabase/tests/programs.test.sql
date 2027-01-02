@@ -16,6 +16,7 @@ from generate_series(1, 4) as n;
 update public.profiles set role = 'region_lead'
 where id in ('a0000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-000000000002');
 update public.profiles set role = 'admin' where id = 'a0000000-0000-0000-0000-000000000003';
+insert into public.admin_capabilities (admin_id, capability) values ('a0000000-0000-0000-0000-000000000003', 'manage_cohort');
 update public.cohorts set region_lead_id = 'a0000000-0000-0000-0000-000000000001' where id = 'prog-a';
 update public.cohorts set region_lead_id = 'a0000000-0000-0000-0000-000000000002' where id = 'prog-b';
 

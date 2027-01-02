@@ -18,6 +18,7 @@ from (values (1, 'lead-a'), (2, 'lead-b'), (3, 'admin'), (4, 'applicant'), (5, '
 update public.profiles set role = 'region_lead'
 where id in ('30000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000002');
 update public.profiles set role = 'admin' where id = '30000000-0000-0000-0000-000000000003';
+insert into public.admin_capabilities (admin_id, capability) values ('30000000-0000-0000-0000-000000000003', 'manage_applications'), ('30000000-0000-0000-0000-000000000003', 'manage_cohort');
 
 insert into public.cohorts (id, name, region_lead_id) values
   ('enroll-a', 'Enroll A', '30000000-0000-0000-0000-000000000001'),

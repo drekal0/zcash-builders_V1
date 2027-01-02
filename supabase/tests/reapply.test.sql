@@ -49,6 +49,7 @@ select is((select count(*)::int from public.cohorts where kind <> 'regional' and
 -- 1 learns in re-g, 2 leads it, 3 is an admin, 4 leads re-r.
 update public.profiles set role = 'region_lead' where id in (pg_temp.uid(2), pg_temp.uid(4));
 update public.profiles set role = 'admin' where id = pg_temp.uid(3);
+insert into public.admin_capabilities (admin_id, capability) values (pg_temp.uid(3), 'manage_applications');
 update public.cohorts set region_lead_id = pg_temp.uid(2) where id = 're-g';
 update public.cohorts set region_lead_id = pg_temp.uid(4) where id = 're-r';
 
