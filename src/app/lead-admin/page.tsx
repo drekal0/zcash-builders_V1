@@ -8,13 +8,14 @@ import { REGION_LABELS } from '@/types'
 import ApplicantHistory from '@/components/admin/ApplicantHistory'
 import Sidebar from '@/components/nav/Sidebar'
 import InviteLinks from '@/components/workshops/InviteLinks'
+import WorkshopKit from '@/components/workshops/WorkshopKit'
 import WorkshopSchedule from '@/components/workshops/WorkshopSchedule'
 import { cohortHasEnded } from '@/lib/cohorts'
 import { keptProgram } from '@/lib/curriculum/programs'
 import { LANGUAGES, formatDates, timezoneOptions } from '@/lib/workshops'
 
 // ─── tabs ────────────────────────────────────────────────────────────────────
-type Tab = 'overview' | 'invites' | 'applications' | 'students' | 'settings'
+type Tab = 'overview' | 'invites' | 'applications' | 'students' | 'kit' | 'settings'
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 const STATUS_COLORS: Record<string, string> = {
@@ -252,7 +253,7 @@ export default function LeadAdminPage() {
   const program = keptProgram(cohort)
   const pendingApps = applications.filter(a => a.status === 'pending')
   const usesInvites = cohort?.join_method === 'invite'
-  const tabs: Tab[] = ['overview', ...(usesInvites ? ['invites' as const] : []), ...(!usesInvites || applications.length ? ['applications' as const] : []), 'students', 'settings']
+  const tabs: Tab[] = ['overview', ...(usesInvites ? ['invites' as const] : []), ...(!usesInvites || applications.length ? ['applications' as const] : []), 'students', 'kit', 'settings']
 
   // ─── UI ────────────────────────────────────────────────────────────────────
   return (
@@ -417,6 +418,8 @@ export default function LeadAdminPage() {
           )}
 
           {tab === 'invites' && usesInvites && <InviteLinks key={cohort.id} cohortId={cohort.id} ended={cohortHasEnded(cohort)} />}
+
+          {tab === 'kit' && <WorkshopKit key={cohort.id} endDate={cohort.end_date} />}
 
           {/* ── applications ── */}
           {tab === 'applications' && (
