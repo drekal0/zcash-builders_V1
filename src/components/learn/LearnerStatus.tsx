@@ -28,6 +28,17 @@ export default function LearnerStatus({ course, access, completedIds, showNext =
   const title: React.CSSProperties = { fontSize: '15px', fontWeight: 600, color: 'var(--ink)', marginBottom: '4px' }
   const text: React.CSSProperties = { fontSize: '13px', lineHeight: 1.6, color: 'var(--ink-3)' }
 
+  const workshop = course.kind === 'regional'
+
+  if (access.ended && workshop) {
+    return (
+      <section aria-label="Your access" style={box}>
+        <div style={title}>This workshop has ended</div>
+        <div style={text}>Its lessons, labs and chat are closed. Your {plural(done, 'completed lesson')} and your XP are saved.</div>
+        <Link href="/workshops" className="btn btn-primary" style={{ marginTop: '14px' }}>Find another workshop</Link>
+      </section>
+    )
+  }
   if (access.ended) {
     return (
       <section aria-label="Your access" style={{ ...box, border: '1px solid var(--red-dim)' }}>
@@ -51,8 +62,14 @@ export default function LearnerStatus({ course, access, completedIds, showNext =
   const p = pace ? paceText(pace) : null
 
   return (
-    <section aria-label="Where you stand" style={{ ...box, ...(access.warning && { border: '1px solid var(--ember)' }) }}>
-      {timed && (
+    <section aria-label="Where you stand" style={{ ...box, ...(access.warning && !workshop && { border: '1px solid var(--ember)' }) }}>
+      {timed && workshop && (
+        <div style={{ marginBottom: p || showNext ? '14px' : 0 }}>
+          <div style={title}>{access.daysLeft === 1 ? 'Last day of your access' : `${plural(access.daysLeft!, 'day')} of access left`}</div>
+          <div style={text}>Lessons, labs and chat close when the workshop ends. Complete every lesson before then to keep them open.</div>
+        </div>
+      )}
+      {timed && !workshop && (
         <div role={access.warning ? 'alert' : undefined} style={{ marginBottom: p || showNext ? '14px' : 0 }}>
           <div style={{ ...title, ...(access.warning && { color: 'var(--ember)' }) }}>
             {access.warning ? `Your access ends in ${plural(access.daysLeft!, 'day')}` : `${plural(access.daysLeft!, 'day')} left to complete your next lesson`}

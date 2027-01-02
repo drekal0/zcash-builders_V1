@@ -10,6 +10,7 @@ import { REGION_LABELS, type Region } from '@/types'
 import { cohortHasEnded, cohortKindLabel } from '@/lib/cohorts'
 import { accessRule, plural } from '@/lib/curriculum/pace'
 import { DEFAULT_PROGRAM_ID, PROGRAM_PRESET_MAP, keptProgram } from '@/lib/curriculum/programs'
+import { formatDates } from '@/lib/workshops'
 
 const ZcashLogo = () => (
   <svg width="32" height="32" viewBox="0 0 1080 1080" xmlns="http://www.w3.org/2000/svg">
@@ -46,6 +47,7 @@ interface PublicCohort {
   kind?: string | null
   status?: string | null
   end_date?: string | null
+  join_method?: string | null
   full?: boolean
 }
 
@@ -76,7 +78,8 @@ async function fetchOpenCohorts(): Promise<{ cohorts: PublicCohort[]; requested:
   if (error) return { cohorts: [], requested: '', error: 'We could not load open cohorts. Please refresh the page and try again.' }
 
   const fullIds = (full.data ?? []) as string[]
-  const cohorts = ((data ?? []) as PublicCohort[]).filter(c => !cohortHasEnded(c)).map(c => ({ ...c, full: fullIds.includes(c.id) }))
+  const cohorts = ((data ?? []) as PublicCohort[])
+    .filter(c => !cohortHasEnded(c) && c.join_method !== 'invite').map(c => ({ ...c, full: fullIds.includes(c.id) }))
   const requested = new URLSearchParams(window.location.search).get('cohort') ?? ''
   const { data: { session } } = await client.auth.getSession()
   if (requested && session && !cohorts.some(c => c.id === requested)) {
@@ -84,7 +87,7 @@ async function fetchOpenCohorts(): Promise<{ cohorts: PublicCohort[]; requested:
       client.from('enrollments').select('id').eq('user_id', session.user.id).eq('cohort_id', requested).limit(1),
       client.from('cohorts').select('*').eq('id', requested).maybeSingle(),
     ])
-    if (mine.data?.length && cohort.data && !cohortHasEnded(cohort.data)) cohorts.push(cohort.data)
+    if (mine.data?.length && cohort.data && cohort.data.join_method !== 'invite' && !cohortHasEnded(cohort.data)) cohorts.push(cohort.data)
   }
   return { cohorts, requested: cohorts.some(c => c.id === requested) ? requested : '', error: '' }
 }
@@ -268,7 +271,10 @@ export default function ApplyPage() {
 
   const selected = cohorts.find(cohort => cohort.id === selectedCohortId)
   const length = selected && cohortLength(selected)
-  const rule = accessRule(selected?.progress_window_days)
+  const workshop = selected?.kind === 'regional'
+  const rule = workshop
+    ? selected.end_date && `Lessons, labs and chat are open until the end of ${formatDates({ start: selected.end_date, end: selected.end_date })}`
+    : accessRule(selected?.progress_window_days)
 
   // Success state
   if (submitted) {
@@ -323,7 +329,7 @@ export default function ApplyPage() {
             Apply to Zcash <em style={{ fontStyle: 'italic', color: 'var(--gold)' }}>Builders</em>
           </h1>
           <p style={{ fontSize: '14px', color: 'var(--ink-3)', lineHeight: 1.7 }}>
-            {length ? `${length} · ` : ''}Free · Fully remote. We welcome developers at all levels — you don&apos;t need blockchain experience, just programming experience and genuine curiosity about privacy technology.
+            {length ? `${length} · ` : ''}Free{workshop ? '' : ' · Fully remote'}. We welcome developers at all levels — you don&apos;t need blockchain experience, just programming experience and genuine curiosity about privacy technology.
           </p>
         </div>
 
@@ -354,7 +360,7 @@ export default function ApplyPage() {
             ) : (
               <>
                 Already have a GitHub account?{' '}
-                <Link href="/login?next=/apply" style={{ color: 'var(--gold)', textDecoration: 'underline', textUnderlineOffset: '3px' }}>
+                <Link href={`/login?next=${encodeURIComponent(selectedCohortId ? `/apply?cohort=${selectedCohortId}` : '/apply')}`} style={{ color: 'var(--gold)', textDecoration: 'underline', textUnderlineOffset: '3px' }}>
                   Sign in with GitHub to prefill your application
                 </Link>.
               </>

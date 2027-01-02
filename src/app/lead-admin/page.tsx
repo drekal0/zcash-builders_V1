@@ -7,13 +7,14 @@ import type { Profile, Application, Cohort, Region } from '@/types'
 import { REGION_LABELS } from '@/types'
 import ApplicantHistory from '@/components/admin/ApplicantHistory'
 import Sidebar from '@/components/nav/Sidebar'
+import InviteLinks from '@/components/workshops/InviteLinks'
 import WorkshopSchedule from '@/components/workshops/WorkshopSchedule'
 import { cohortHasEnded } from '@/lib/cohorts'
 import { keptProgram } from '@/lib/curriculum/programs'
 import { LANGUAGES, formatDates, timezoneOptions } from '@/lib/workshops'
 
 // ─── tabs ────────────────────────────────────────────────────────────────────
-type Tab = 'overview' | 'applications' | 'students' | 'settings'
+type Tab = 'overview' | 'invites' | 'applications' | 'students' | 'settings'
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 const STATUS_COLORS: Record<string, string> = {
@@ -57,7 +58,7 @@ export default function LeadAdminPage() {
     name: '', description: '', website: '',
     language: 'en', timezone: 'UTC',
     start_date: '', end_date: '',
-    max_students: null as number | null, status: 'upcoming', is_public: true,
+    max_students: null as number | null, status: 'upcoming', is_public: true, join_method: 'application',
   })
   const [settingsSaving, setSettingsSaving] = useState(false)
 
@@ -109,6 +110,7 @@ export default function LeadAdminPage() {
         max_students: cohortData.max_students ?? null,
         status:       cohortData.status        ?? 'upcoming',
         is_public:    cohortData.is_public     ?? true,
+        join_method:  cohortData.join_method   ?? 'application',
       })
 
       // applications for this cohort (pending + recent)
@@ -138,7 +140,8 @@ export default function LeadAdminPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
-    client?.auth.getUser().then(({ data: { user } }) => fetchData(user?.id, params.get('cohort') ?? undefined))
+    client?.auth.getUser().then(({ data: { user } }) => fetchData(user?.id, params.get('cohort') ?? undefined)
+      .then(() => { if (params.get('tab') === 'invites') setTab('invites') }))
   }, [client, fetchData])
 
   async function refreshData() {
@@ -151,6 +154,7 @@ export default function LeadAdminPage() {
   async function openCohort(id: string) {
     if (!me || id === cohort?.id) return
     setSelectedApp(null)
+    setTab('overview')
     window.history.replaceState(null, '', `/lead-admin?cohort=${encodeURIComponent(id)}`)
     setLoading(true)
     await fetchData(me.id, id)
@@ -208,10 +212,12 @@ export default function LeadAdminPage() {
       p_max_students: settings.max_students  ?? 0, // 0 removes the limit
       p_status:       settings.status        || null,
       p_is_public:    settings.is_public,
+      // Only when it changes, so the rest still saves if the database is one release behind.
+      ...(settings.join_method !== (cohort.join_method ?? 'application') && { p_join_method: settings.join_method }),
     })
     setSettingsSaving(false)
     if (error || !data?.ok) {
-      showToast(false, error?.message ?? 'Failed to save')
+      showToast(false, error?.message ?? data?.message ?? 'Failed to save')
     } else {
       showToast(true, 'Cohort settings saved')
       await refreshData()
@@ -245,6 +251,8 @@ export default function LeadAdminPage() {
 
   const program = keptProgram(cohort)
   const pendingApps = applications.filter(a => a.status === 'pending')
+  const usesInvites = cohort?.join_method === 'invite'
+  const tabs: Tab[] = ['overview', ...(usesInvites ? ['invites' as const] : []), ...(!usesInvites || applications.length ? ['applications' as const] : []), 'students', 'settings']
 
   // ─── UI ────────────────────────────────────────────────────────────────────
   return (
@@ -329,7 +337,7 @@ export default function LeadAdminPage() {
 
           {/* tabs */}
           <div className="flex gap-1 mb-6 border-b border-[var(--line-2)] overflow-x-auto [scrollbar-width:none]">
-            {(['overview', 'applications', 'students', 'settings'] as Tab[]).map(t => (
+            {tabs.map(t => (
               <button
                 key={t}
                 onClick={() => setTab(t)}
@@ -365,6 +373,12 @@ export default function LeadAdminPage() {
                     <Badge label={cohort.status} cls={STATUS_COLORS[cohort.status] ?? ''} />
                   } />
                 </div>
+                <p className="mt-4 text-sm text-[var(--ink-3)]">
+                  {usesInvites ? 'People join with an invite link.' : 'People apply, and you decide who joins.'}{' '}
+                  {cohort.is_public
+                    ? <Link href={`/workshops/${encodeURIComponent(cohort.id)}`} className="text-[var(--gold)] hover:underline">See its public page</Link>
+                    : 'It is not on the public workshops page.'}
+                </p>
                 {cohort.website && (
                   <a href={cohort.website} target="_blank" rel="noopener noreferrer"
                     className="mt-4 inline-block text-sm text-[var(--gold)] hover:underline">
@@ -401,6 +415,8 @@ export default function LeadAdminPage() {
               )}
             </div>
           )}
+
+          {tab === 'invites' && usesInvites && <InviteLinks key={cohort.id} cohortId={cohort.id} ended={cohortHasEnded(cohort)} />}
 
           {/* ── applications ── */}
           {tab === 'applications' && (
@@ -548,6 +564,7 @@ export default function LeadAdminPage() {
                     onChange={e => setSettings(s => ({ ...s, end_date: e.target.value }))}
                     className="w-full bg-[var(--bg-3)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--gold)]"
                   />
+                  <p className="text-xs text-[var(--ink-3)] mt-1">Learners have access until the end of this day.</p>
                 </Field>
               </div>
 
@@ -578,6 +595,22 @@ export default function LeadAdminPage() {
                 </Field>
               </div>
 
+              <div>
+                <label htmlFor="join_method" className="block text-xs text-[var(--ink-3)] mb-1">How people join</label>
+                <select
+                  id="join_method"
+                  value={settings.join_method}
+                  onChange={e => setSettings(s => ({ ...s, join_method: e.target.value }))}
+                  className="w-full bg-[var(--bg-4)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--gold)]"
+                >
+                  <option value="application">They apply</option>
+                  <option value="invite">With an invite link</option>
+                </select>
+                {usesInvites && settings.join_method === 'application' && (
+                  <p className="text-xs text-[var(--ink-3)] mt-1">Your invite links stop working when you save this.</p>
+                )}
+              </div>
+
               <div className="flex items-center gap-3">
                 <input
                   type="checkbox"
@@ -587,7 +620,7 @@ export default function LeadAdminPage() {
                   className="w-4 h-4 accent-[var(--gold)]"
                 />
                 <label htmlFor="is_public" className="text-sm text-[var(--ink-2)]">
-                  List this cohort publicly on the main site
+                  Show it on the public workshops page, with my name as the host
                 </label>
               </div>
 

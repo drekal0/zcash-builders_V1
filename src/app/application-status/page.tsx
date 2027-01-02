@@ -141,7 +141,9 @@ export default function ApplicationStatusPage() {
               <div>
                 <div style={{ fontFamily: 'var(--mono)', fontSize: '10px', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-4)', marginBottom: '6px' }}>{application?.cohort_name ?? 'Your application'}</div>
                 <h2 style={{ fontFamily: 'var(--serif)', fontSize: '24px', color: statusCopy[status].color, marginBottom: '6px' }}>{statusCopy[status].title}</h2>
-                <p style={{ fontSize: '13px', color: 'var(--ink-2)', lineHeight: 1.6 }}>{statusCopy[status].message}</p>
+                <p style={{ fontSize: '13px', color: 'var(--ink-2)', lineHeight: 1.6 }}>
+                  {status === 'ended' && !rule ? 'This cohort is over, or your place in it has ended. Your progress and XP are saved.' : statusCopy[status].message}
+                </p>
                 {status === 'accepted' && rule && (
                   <p style={{ fontSize: '13px', color: 'var(--ink-2)', lineHeight: 1.6, marginTop: '8px' }}>{rule}</p>
                 )}
