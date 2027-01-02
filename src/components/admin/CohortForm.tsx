@@ -6,6 +6,7 @@
 import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { DEFAULT_PROGRAM_ID, offeredTo } from '@/lib/curriculum/programs'
+import { newCohortId } from '@/lib/workshops'
 import { type Notify, Spinner, clearFocus, fieldStyle, goldFocus, monoLabel, panelStyle } from './shared'
 
 export type CohortRow = {
@@ -32,11 +33,6 @@ const STATUSES = [
 ]
 
 const text = (value: string | number | null | undefined) => (value == null ? '' : String(value))
-
-function newId(name: string) {
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'cohort'
-  return `${slug}-${crypto.randomUUID().slice(0, 6)}`
-}
 
 function Field({ id, label, hint, children }: { id: string; label: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -109,7 +105,7 @@ export default function CohortForm({ cohort, organizerId, programs, notify, onSa
     setSaving(true)
     const { data, error: failed } = cohort
       ? await client.from('cohorts').update(values).eq('id', cohort.id).select('id')
-      : await client.from('cohorts').insert({ ...values, id: newId(values.name), kind: 'organizer', organizer_id: organizerId }).select('id')
+      : await client.from('cohorts').insert({ ...values, id: newCohortId(values.name), kind: 'organizer', organizer_id: organizerId }).select('id')
     setSaving(false)
     // Without the permission an update changes nothing and reports no error.
     if (failed || !data?.length) {

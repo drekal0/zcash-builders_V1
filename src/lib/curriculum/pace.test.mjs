@@ -28,7 +28,7 @@ test('the rule is only shown for cohorts with a time limit', () => {
 
 const weeks = { unit: 'week', sessions: ['a', 'b', 'c'].map((key, i) => ({ label: `Week ${i + 1}`, moduleKeys: [key] })) }
 const size = key => ({ a: 5, b: 6, c: 7 })[key]
-const pace = (start, done, program = weeks) => cohortPace(program, start, size, done, now)
+const pace = (start, done, program = weeks) => cohortPace(program, start, size, done, '2027-03-10')
 
 test('a cohort without a start date has no pace', () => {
   assert.equal(pace(null, 0), null)

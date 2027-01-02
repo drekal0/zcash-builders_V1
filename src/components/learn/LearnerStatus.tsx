@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { cohortPace, plural, type Access, type Pace } from '@/lib/curriculum/pace'
+import { todayIn } from '@/lib/workshops'
 import type { CohortProgram } from '@/lib/curriculum/cohort-program'
 
 function paceText(pace: Pace): { now: string; you: string; behind: boolean } {
@@ -43,7 +44,7 @@ export default function LearnerStatus({ course, access, completedIds, showNext =
   const pace = next && cohortPace(
     course.program, course.startDate,
     key => course.modules.find(m => m.key === key)?.lessons.length ?? 0,
-    done, new Date(),
+    done, todayIn(course.timeZone),
   )
   const timed = next && access.daysLeft !== null
   if (!pace && !timed && !(showNext && next)) return null

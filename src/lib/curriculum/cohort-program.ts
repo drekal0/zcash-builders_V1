@@ -7,7 +7,7 @@ import { accessState, type Access } from './pace'
 import { addCustomLessons } from './program-lessons'
 import {
   type ProgramDefinition, PROGRAM_PRESET_MAP, DEFAULT_PROGRAM_ID,
-  programFromRow, programModules,
+  keptProgram, programFromRow, programModules,
 } from './programs'
 
 export interface CohortProgram {
@@ -22,6 +22,9 @@ export interface CohortProgram {
   autoReview: boolean
   cohortId: string | null
   startDate: string | null
+  timeZone: string | null
+  /** 'global', 'organizer' or 'regional'. */
+  kind: string | null
   /** The region lead who runs the cohort, if any. */
   leadId: string | null
 }
@@ -30,14 +33,16 @@ export interface CohortProgram {
 export async function fetchCohortProgram(client: SupabaseClient, cohortId?: string | null): Promise<CohortProgram> {
   const [cohortRes, customRes] = await Promise.all([
     cohortId
-      ? client.from('cohorts').select('lab_review_mode, program_id, start_date, region_lead_id').eq('id', cohortId).maybeSingle()
+      // Everything, so this still works if the database is one release behind.
+      ? client.from('cohorts').select('*').eq('id', cohortId).maybeSingle()
       : Promise.resolve({ data: null }),
     fetchPublishedCustomLessons(client),
   ])
-  const cohort = cohortRes.data as { lab_review_mode?: string; program_id?: string | null; start_date?: string | null; region_lead_id?: string | null } | null
+  const cohort = cohortRes.data as { lab_review_mode?: string; program_id?: string | null; start_date?: string | null; region_lead_id?: string | null; timezone?: string | null; kind?: string | null; program_snapshot?: unknown } | null
 
-  let program = PROGRAM_PRESET_MAP.get(DEFAULT_PROGRAM_ID)!
-  if (cohort?.program_id) {
+  const kept = keptProgram(cohort)
+  let program = kept ?? PROGRAM_PRESET_MAP.get(DEFAULT_PROGRAM_ID)!
+  if (!kept && cohort?.program_id) {
     const { data } = await client.from('program_templates').select('*').eq('id', cohort.program_id).maybeSingle()
     if (data) program = programFromRow(data as Parameters<typeof programFromRow>[0])
   }
@@ -53,6 +58,8 @@ export async function fetchCohortProgram(client: SupabaseClient, cohortId?: stri
     autoReview: cohort?.lab_review_mode === 'auto',
     cohortId: cohortId ?? null,
     startDate: cohort?.start_date ?? null,
+    timeZone: cohort?.timezone ?? null,
+    kind: cohort?.kind ?? null,
     leadId: cohort?.region_lead_id ?? null,
   }
 }
