@@ -11,6 +11,7 @@ import Crest from '@/components/ui/Crest'
 import type { Profile, LabSubmission, LabStatus } from '@/types'
 import { STAGE_META } from '@/lib/design-tokens'
 import { LESSON_META_MAP, type LabMeta, type LessonMeta } from '@/lib/curriculum/outline'
+import { formatDates, isNow, sessionDates, todayIn } from '@/lib/workshops'
 import { fetchAccess, fetchCohortProgram, runsCohort, type CohortProgram } from '@/lib/curriculum/cohort-program'
 import type { Access } from '@/lib/curriculum/pace'
 import LearnerStatus from '@/components/learn/LearnerStatus'
@@ -332,6 +333,9 @@ export default function DashboardPage() {
   const overallPct       = totalLessons ? Math.round((completedLessons / totalLessons) * 100) : 0
   const nextLesson       = programLessons.find(l => !completedIds.has(l.id)) ?? null
   const nextSession      = nextLesson ? course.sessionOf.get(nextLesson.module) ?? null : null
+  // The Global Cohort runs all the time, so its weeks have no dates.
+  const dates            = course.startDate && course.kind !== 'global' ? sessionDates(program, course.startDate) : null
+  const today            = todayIn(course.timeZone)
   const lengthLabel      = `${program.length}-${program.unit}`
 
   return (
@@ -415,6 +419,9 @@ export default function DashboardPage() {
 
         {/* Program sessions (days or weeks the organizer defined) */}
         <div id="labs">
+          {dates && (
+            <p style={{ fontSize: '12px', color: 'var(--ink-4)', margin: '0 0 10px' }}>Dates are in {(course.timeZone || 'UTC').replaceAll('_', ' ')} time.</p>
+          )}
           {schedule.map((sess, si) => {
             const sessLessons = sess.modules.flatMap(m => m.lessons)
             const published   = sessLessons.length > 0
@@ -436,6 +443,11 @@ export default function DashboardPage() {
                     <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--ink-2)', marginBottom: '2px' }}>
                       {sess.label}{sess.title ? ` — ${sess.title}` : ''}
                     </div>
+                    {dates && (
+                      <div style={{ fontSize: '12px', color: isNow(dates[si], today) ? 'var(--gold)' : 'var(--ink-4)', marginBottom: '4px' }}>
+                        {formatDates(dates[si])}{isNow(dates[si], today) ? (program.unit === 'day' ? ' · Today' : ' · This week') : ''}
+                      </div>
+                    )}
                     {published ? (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <div style={{ flex: 1, height: '3px', background: 'var(--bg-4)', borderRadius: '2px', overflow: 'hidden' }}>

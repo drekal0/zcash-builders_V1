@@ -14,6 +14,7 @@ export const REGION_LABELS: Record<Region, string> = {
 export interface Profile {
   id: string
   name: string
+  region?: Region | null
   username?: string
   bio?: string
   country?: string
@@ -65,6 +66,9 @@ export interface Cohort {
   status: 'upcoming' | 'active' | 'open' | 'completed'
   is_public?: boolean
   kind?: 'global' | 'organizer' | 'regional'
+  program_id?: string | null
+  /** A workshop's own copy of its program, see ProgramDefinition. */
+  program_snapshot?: unknown
   /** The admin who hosts an organizer cohort. */
   organizer_id?: string | null
   /** Days to complete a new lesson before access ends. Empty: access does not end. */

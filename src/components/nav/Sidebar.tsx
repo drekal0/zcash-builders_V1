@@ -61,6 +61,17 @@ const icons = {
       <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
     </svg>
   ),
+  people: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
+      <path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+    </svg>
+  ),
+  program: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M8 14h8M8 17h5"/>
+    </svg>
+  ),
   logout: (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
       <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
@@ -179,6 +190,10 @@ export default function Sidebar({ role = 'student', userName = 'Student', userIn
     return pathname.startsWith(href)
   }
 
+  // The program builder's address starts with the cohort page's, so only one lights up.
+  const onPrograms = isActive('/lead-admin/programs')
+  const onCohort = isActive('/lead-admin') && !onPrograms
+
   const navLinkStyle = (active: boolean): React.CSSProperties => ({
     display: 'flex',
     alignItems: 'center',
@@ -195,6 +210,8 @@ export default function Sidebar({ role = 'student', userName = 'Student', userIn
     textDecoration: 'none',
     minHeight: 'var(--touch-min)',
   })
+
+  const hintStyle: React.CSSProperties = { display: 'block', fontSize: '11px', fontWeight: 400, color: 'var(--ink-4)', marginTop: '2px' }
 
   const iconStyle: React.CSSProperties = {
     width: '15px',
@@ -351,22 +368,21 @@ export default function Sidebar({ role = 'student', userName = 'Student', userIn
             </Link>
           )}
 
-          {/* Region Lead Dashboard */}
-          {role === 'region_lead' && (
-            <Link href="/lead-admin" style={{ ...navLinkStyle(isActive('/lead-admin')), color: '#f4b728', borderColor: isActive('/lead-admin') ? 'rgba(244,183,40,0.3)' : 'transparent', background: isActive('/lead-admin') ? 'rgba(244,183,40,0.08)' : 'transparent', marginTop: '8px', borderTop: '1px solid var(--line)', paddingTop: '12px' }}>
-              <span style={iconStyle}>{icons.admin}</span>
-              Region Dashboard
-            </Link>
-          )}
-
-          {/* Design your Session — organizers compose program formats */}
+          {/* Organizer tools — a region lead's own cohort, and the program builder */}
           {(role === 'admin' || role === 'admin+student' || role === 'region_lead') && (
-            <Link href="/lead-admin/programs" style={{ ...navLinkStyle(isActive('/lead-admin/programs')), color: 'var(--gold)', borderColor: isActive('/lead-admin/programs') ? 'var(--gold-dim)' : 'transparent', background: isActive('/lead-admin/programs') ? 'var(--gold-faint)' : 'transparent' }}>
-              <span style={iconStyle}>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 9v11"/></svg>
-              </span>
-              Design your Session
-            </Link>
+            <div role="group" aria-label="Organizer" style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '8px', borderTop: '1px solid var(--line)', paddingTop: '12px' }}>
+              <div style={{ fontFamily: 'var(--mono)', fontSize: '10px', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-4)', padding: '0 12px 4px' }}>Organizer</div>
+              {role === 'region_lead' && (
+                <Link href="/lead-admin" aria-current={onCohort ? 'page' : undefined} style={navLinkStyle(onCohort)}>
+                  <span style={iconStyle}>{icons.people}</span>
+                  <span>Manage my Cohort<span style={hintStyle}>Applications, students, dates</span></span>
+                </Link>
+              )}
+              <Link href="/lead-admin/programs" aria-current={onPrograms ? 'page' : undefined} style={navLinkStyle(onPrograms)}>
+                <span style={iconStyle}>{icons.program}</span>
+                <span>Design a Program<span style={hintStyle}>Choose the lessons and length</span></span>
+              </Link>
+            </div>
           )}
         </div>
 
