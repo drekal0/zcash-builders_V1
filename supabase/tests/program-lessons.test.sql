@@ -105,6 +105,7 @@ select lives_ok($$insert into public.custom_lessons (id, stage, week, title, mod
 -- An old program saved before sessions were checked must not stop lessons being completed.
 alter table public.program_templates drop constraint program_templates_sessions_check;
 update public.program_templates set sessions = '{"bad":1}' where id = 'developer-sprint';
+update public.cohorts set program_snapshot = null where id = 'pl-sprint';
 select is(pg_temp.items('pl-sprint', 'lesson'), 0, 'a malformed program is treated as empty');
 
 select ok(

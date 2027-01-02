@@ -17,20 +17,18 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import Sidebar from '@/components/nav/Sidebar'
 import type { Profile } from '@/types'
-import { MODULES, MODULE_MAP } from '@/lib/curriculum/outline'
-import { STAGE_META } from '@/lib/design-tokens'
+import { MODULE_MAP } from '@/lib/curriculum/outline'
+import SessionEditor, { type EditorSession } from '@/components/workshops/SessionEditor'
 import {
-  PROGRAM_PRESETS, PROGRAM_PRESET_MAP, DEFAULT_PROGRAM_ID, offeredTo, type ProgramSession, type ProgramUnit,
+  PROGRAM_PRESETS, PROGRAM_PRESET_MAP, DEFAULT_PROGRAM_ID, offeredTo, keptProgram, type ProgramSession, type ProgramUnit,
   makeCustomProgram, programTotals, programFromRow, type ProgramDefinition,
 } from '@/lib/curriculum/programs'
 
 const ORGANIZER_ROLES = ['admin', 'admin+student', 'region_lead']
-const stageColor = (id: string) => STAGE_META.find(m => m.id === id)?.color ?? 'var(--gold)'
 const slugify = (s: string) =>
   s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'program'
 
-type EditorSession = { title: string; moduleKeys: string[] }
-type CohortRow = { id: string; name: string; kind: string; program_id: string | null; region_lead_id: string | null }
+type CohortRow = { id: string; name: string; kind: string; program_id: string | null; program_snapshot?: unknown; region_lead_id: string | null }
 type CustomProgram = ProgramDefinition & { createdBy: string | null }
 // Each result shows next to the button that caused it.
 type Notice = { kind: 'ok' | 'err'; text: string; at: 'editor' | 'list' | 'attach' }
@@ -98,7 +96,7 @@ export default function ProgramBuilderPage() {
 
       const [progRes, cohortRes] = await Promise.all([
         client.from('program_templates').select('*').eq('is_preset', false).order('created_at', { ascending: false }),
-        client.from('cohorts').select('id, name, kind, program_id, region_lead_id').order('created_at', { ascending: false }),
+        client.from('cohorts').select('*').order('created_at', { ascending: false }),
       ])
       if (cancelled) return
       setCustom(((progRes.data ?? []) as Parameters<typeof customFromRow>[0][]).map(customFromRow))
@@ -121,18 +119,6 @@ export default function ProgramBuilderPage() {
   const placedModules = new Set(sessions.flatMap(s => s.moduleKeys))
   const canSave = name.trim().length > 1 && placedModules.size > 0 && !saving
 
-  function toggleModule(sessionIdx: number, key: string) {
-    setSessions(prev => prev.map((s, i) => {
-      if (i !== sessionIdx) {
-        // a module lives in one session at a time — drop it elsewhere
-        return { ...s, moduleKeys: s.moduleKeys.filter(k => k !== key) }
-      }
-      const has = s.moduleKeys.includes(key)
-      return { ...s, moduleKeys: has ? s.moduleKeys.filter(k => k !== key) : [...s.moduleKeys, key] }
-    }))
-  }
-  const addSession = () => setSessions(prev => [...prev, { title: '', moduleKeys: [] }])
-  const removeSession = (idx: number) => setSessions(prev => prev.filter((_, i) => i !== idx))
   // Admins manage every cohort and program. Region leads manage their own.
   const isAdmin = profile?.role === 'admin' || profile?.role === 'admin+student'
   const myCohorts = isAdmin ? cohorts : cohorts.filter(c => c.region_lead_id === profile?.id)
@@ -142,9 +128,13 @@ export default function ProgramBuilderPage() {
   const cohortsUsing = (programId: string) => cohorts.filter(c => c.program_id === programId)
   const editing = editingId ? custom.find(p => p.id === editingId) ?? null : null
 
+  // A workshop keeps a copy of its program. Other cohorts follow every change.
+  const keeping = editing ? cohortsUsing(editing.id).filter(c => c.program_snapshot) : []
+  const following = editing ? cohortsUsing(editing.id).filter(c => !c.program_snapshot) : []
+
   const attachTo = myCohorts.find(c => c.id === assignCohort)
   const currentProgram = attachTo &&
-    (custom.find(p => p.id === attachTo.program_id) ?? PROGRAM_PRESET_MAP.get(attachTo.program_id ?? DEFAULT_PROGRAM_ID))
+    (keptProgram(attachTo) ?? custom.find(p => p.id === attachTo.program_id) ?? PROGRAM_PRESET_MAP.get(attachTo.program_id ?? DEFAULT_PROGRAM_ID))
 
   function openEditor(p: ProgramDefinition, editId: string | null) {
     setEditingId(editId)
@@ -210,11 +200,12 @@ export default function ProgramBuilderPage() {
     setAttaching(true); setNotice(null)
     const { data, error } = await client.rpc('attach_program_to_cohort', { p_cohort_id: attachTo.id, p_program_id: assignProgram })
     setAttaching(false)
+    const chosen = custom.find(p => p.id === assignProgram) ?? PROGRAM_PRESET_MAP.get(assignProgram)
     if (error || !data?.ok) {
       setNotice({ kind: 'err', at: 'attach', text: data?.message ?? 'Could not attach the program. Try again.' })
       return
     }
-    setCohorts(prev => prev.map(c => c.id === attachTo.id ? { ...c, program_id: assignProgram } : c))
+    setCohorts(prev => prev.map(c => c.id === attachTo.id ? { ...c, program_id: assignProgram, program_snapshot: c.kind === 'regional' ? chosen : null } : c))
     setNotice({ kind: 'ok', at: 'attach', text: `Program attached. Learners in ${attachTo.name} now see it on their dashboard.` })
   }
 
@@ -226,7 +217,6 @@ export default function ProgramBuilderPage() {
 
   return (
     <>
-      <style>{`.pm-chip{cursor:pointer;transition:all .12s}.pm-chip:hover{border-color:var(--ink-4)}`}</style>
       <Sidebar
         role={profile?.role || 'region_lead'}
         userName={profile?.name || 'Organizer'}
@@ -262,9 +252,14 @@ export default function ProgramBuilderPage() {
 
           {/* Builder */}
           <h2 ref={editorRef} tabIndex={-1} style={{ ...sectionHeading, outline: 'none', scrollMarginTop: '72px' }}>{editing ? 'Edit program' : 'Build a custom program'}</h2>
-          {editing && cohortsUsing(editing.id).length > 0 && (
+          {following.length > 0 && (
             <p style={{ fontSize: '13px', color: 'var(--gold)', lineHeight: 1.5, margin: '0 0 14px' }}>
-              In use by {cohortsUsing(editing.id).map(c => c.name).join(', ')}. Learners there see your changes as soon as you save.
+              In use by {following.map(c => c.name).join(', ')}. Learners there see your changes as soon as you save.
+            </p>
+          )}
+          {keeping.length > 0 && (
+            <p style={{ fontSize: '13px', color: 'var(--ink-3)', lineHeight: 1.5, margin: '0 0 14px' }}>
+              {keeping.map(c => c.name).join(', ')} {keeping.length === 1 ? 'keeps its' : 'keep their'} own copy, so your changes do not reach {keeping.length === 1 ? 'it' : 'them'}. Attach the program again below to update {keeping.length === 1 ? 'it' : 'them'}.
             </p>
           )}
           <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: '18px' }}>
@@ -283,44 +278,7 @@ export default function ProgramBuilderPage() {
             </label>
           </div>
 
-          {sessions.map((s, i) => (
-            <div key={i} style={{ border: '1px solid var(--line)', borderRadius: '12px', padding: '14px 16px', marginBottom: '12px', background: 'var(--bg-1)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
-                <span style={{ fontFamily: 'var(--mono)', fontSize: '11px', color: 'var(--gold)', fontWeight: 600, whiteSpace: 'nowrap' }}>{unit === 'day' ? 'Day' : 'Week'} {i + 1}</span>
-                <input value={s.title} onChange={e => setSessions(prev => prev.map((x, j) => j === i ? { ...x, title: e.target.value } : x))}
-                  placeholder="theme (optional)"
-                  style={{ flex: 1, padding: '6px 10px', borderRadius: '6px', border: '1px solid var(--line)', background: 'var(--bg)', color: 'var(--ink-2)', fontSize: '12px' }} />
-                {sessions.length > 1 && (
-                  <button onClick={() => removeSession(i)} aria-label="Remove session" style={{ background: 'none', border: 'none', color: 'var(--ink-5)', cursor: 'pointer', fontSize: '16px', lineHeight: 1 }}>×</button>
-                )}
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                {MODULES.map(m => {
-                  const inThis = s.moduleKeys.includes(m.key)
-                  const inOther = !inThis && placedModules.has(m.key)
-                  return (
-                    <button key={m.key} className="pm-chip" onClick={() => toggleModule(i, m.key)} disabled={inOther}
-                      title={inOther ? 'Already placed in another session' : m.title}
-                      style={{
-                        display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '5px 9px', borderRadius: '999px', fontSize: '11px',
-                        border: `1px solid ${inThis ? stageColor(m.stage) : 'var(--line-2)'}`,
-                        background: inThis ? `color-mix(in srgb, ${stageColor(m.stage)} 14%, transparent)` : 'transparent',
-                        color: inOther ? 'var(--ink-5)' : inThis ? 'var(--ink)' : 'var(--ink-3)',
-                        opacity: inOther ? 0.4 : 1, cursor: inOther ? 'not-allowed' : 'pointer',
-                      }}>
-                      <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: stageColor(m.stage) }} />
-                      {m.title}
-                      <span style={{ fontFamily: 'var(--mono)', color: 'var(--ink-5)' }}>{m.lessons.length}{m.lab ? '+lab' : ''}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          ))}
-
-          <button onClick={addSession} style={{ fontSize: '12px', fontWeight: 600, padding: '8px 14px', borderRadius: '8px', border: '1px dashed var(--line-2)', background: 'transparent', color: 'var(--ink-3)', cursor: 'pointer', marginBottom: '20px' }}>
-            + Add {unit === 'day' ? 'day' : 'week'}
-          </button>
+          <SessionEditor unit={unit} sessions={sessions} onChange={setSessions} />
 
           {/* Totals + save */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap', padding: '14px 16px', borderRadius: '12px', background: 'var(--bg-2)', border: '1px solid var(--line)', marginBottom: '20px' }}>

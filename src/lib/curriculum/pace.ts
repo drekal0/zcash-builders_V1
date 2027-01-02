@@ -43,18 +43,19 @@ export type Pace =
  * Compares a learner with the cohort's schedule. They are behind when they have
  * completed fewer lessons than the sessions before the current one contain.
  * Null when the cohort has no start date.
+ * `today` is the date in the cohort's time zone, from todayIn().
  */
 export function cohortPace(
   program: Pick<ProgramDefinition, 'unit' | 'sessions'>,
   startDate: string | null,
   lessonsIn: (moduleKey: string) => number,
   completed: number,
-  now: Date,
+  today: string,
 ): Pace | null {
   if (!startDate || program.sessions.length === 0) return null
-  const sinceStart = (now.getTime() - Date.parse(startDate)) / DAY
+  const sinceStart = (Date.parse(today) - Date.parse(startDate)) / DAY
   if (Number.isNaN(sinceStart)) return null
-  if (sinceStart < 0) return { state: 'upcoming', daysToStart: Math.ceil(-sinceStart) }
+  if (sinceStart < 0) return { state: 'upcoming', daysToStart: -sinceStart }
 
   const index = Math.floor(sinceStart / (program.unit === 'week' ? 7 : 1))
   const expected = program.sessions.slice(0, index)

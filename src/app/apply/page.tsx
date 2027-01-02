@@ -9,7 +9,7 @@ import { TurnstileChallenge } from '@/components/TurnstileChallenge'
 import { REGION_LABELS, type Region } from '@/types'
 import { cohortHasEnded, cohortKindLabel } from '@/lib/cohorts'
 import { accessRule, plural } from '@/lib/curriculum/pace'
-import { DEFAULT_PROGRAM_ID, PROGRAM_PRESET_MAP } from '@/lib/curriculum/programs'
+import { DEFAULT_PROGRAM_ID, PROGRAM_PRESET_MAP, keptProgram } from '@/lib/curriculum/programs'
 
 const ZcashLogo = () => (
   <svg width="32" height="32" viewBox="0 0 1080 1080" xmlns="http://www.w3.org/2000/svg">
@@ -41,6 +41,7 @@ interface PublicCohort {
   region: string | null
   description: string | null
   program_id?: string | null
+  program_snapshot?: unknown
   progress_window_days?: number | null
   kind?: string | null
   status?: string | null
@@ -49,9 +50,9 @@ interface PublicCohort {
 }
 
 // How long the cohort runs, such as "8 weeks". Visitors cannot read an
-// organizer's own programs, so for those the length is unknown here.
+// organizer's own programs, so without a copy the length is unknown here.
 function cohortLength(cohort: PublicCohort) {
-  const program = PROGRAM_PRESET_MAP.get(cohort.program_id ?? DEFAULT_PROGRAM_ID)
+  const program = keptProgram(cohort) ?? PROGRAM_PRESET_MAP.get(cohort.program_id ?? DEFAULT_PROGRAM_ID)
   return program ? plural(program.length, program.unit) : null
 }
 

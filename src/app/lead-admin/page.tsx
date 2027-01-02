@@ -1,11 +1,16 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useRef, useState, useCallback } from 'react'
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import type { Profile, Application, Cohort, Region } from '@/types'
 import { REGION_LABELS } from '@/types'
 import ApplicantHistory from '@/components/admin/ApplicantHistory'
 import Sidebar from '@/components/nav/Sidebar'
+import WorkshopSchedule from '@/components/workshops/WorkshopSchedule'
+import { cohortHasEnded } from '@/lib/cohorts'
+import { keptProgram } from '@/lib/curriculum/programs'
+import { LANGUAGES, formatDates, timezoneOptions } from '@/lib/workshops'
 
 // ─── tabs ────────────────────────────────────────────────────────────────────
 type Tab = 'overview' | 'applications' | 'students' | 'settings'
@@ -22,6 +27,8 @@ const STATUS_COLORS: Record<string, string> = {
   completed:    'bg-[var(--bg-3)]      text-[var(--ink-2)]',
 }
 
+const STATUS_LABELS: Record<string, string> = { upcoming: 'Upcoming', open: 'Open', active: 'Active', completed: 'Ended' }
+
 function Badge({ label, cls }: { label: string; cls: string }) {
   return (
     <span className={`px-2 py-0.5 rounded text-xs font-medium border ${cls}`}>
@@ -35,7 +42,9 @@ export default function LeadAdminPage() {
   const client = createClient()
 
   const [me, setMe]                   = useState<Profile | null>(null)
+  const [cohorts, setCohorts]         = useState<Cohort[]>([])
   const [cohort, setCohort]           = useState<Cohort | null>(null)
+  const latestLoad                    = useRef(0)
   const [applications, setApplications] = useState<Application[]>([])
   const [students, setStudents]       = useState<Profile[]>([])
   const [tab, setTab]                 = useState<Tab>('overview')
@@ -57,8 +66,10 @@ export default function LeadAdminPage() {
   const [adminNotes, setAdminNotes]   = useState('')
 
   // ── fetch ──────────────────────────────────────────────────────────────────
-  const fetchData = useCallback(async (userId: string | undefined) => {
+  const fetchData = useCallback(async (userId: string | undefined, cohortId?: string) => {
     if (!client) return
+    // Only the last workshop someone chose may fill the page.
+    const load = ++latestLoad.current
     if (!userId) { setLoading(false); return }
 
     const { data: profile } = await client
@@ -73,12 +84,17 @@ export default function LeadAdminPage() {
     }
     setMe(profile)
 
-    // fetch the cohort this lead owns
-    const { data: cohortData } = await client
+    // Every workshop this lead runs, newest first. Opens the one asked for, or
+    // the newest that has not ended.
+    const { data: mine } = await client
       .from('cohorts')
       .select('*')
       .eq('region_lead_id', userId)
-      .single()
+      .order('created_at', { ascending: false })
+    if (load !== latestLoad.current) return
+    const list = (mine ?? []) as Cohort[]
+    setCohorts(list)
+    const cohortData = list.find(c => c.id === cohortId) ?? list.find(c => !cohortHasEnded(c)) ?? list[0]
 
     if (cohortData) {
       setCohort(cohortData)
@@ -101,6 +117,7 @@ export default function LeadAdminPage() {
         .select('*')
         .or(`cohort_id.eq.${cohortData.id},and(cohort_id.is.null,status.eq.pending)`)
         .order('created_at', { ascending: false })
+      if (load !== latestLoad.current) return
       setApplications(apps ?? [])
 
       // enrolled students
@@ -111,6 +128,7 @@ export default function LeadAdminPage() {
         .neq('status', 'expired')
         .order('enrolled_at', { ascending: false })
         .overrideTypes<{ enrolled_at: string; profiles: Profile | null }[], { merge: false }>()
+      if (load !== latestLoad.current) return
       // Show when they joined this cohort, whichever cohort they are viewing now.
       setStudents((enrolled ?? []).flatMap(e => e.profiles ? [{ ...e.profiles, enrolled_at: e.enrolled_at }] : []))
     }
@@ -119,14 +137,23 @@ export default function LeadAdminPage() {
   }, [client])
 
   useEffect(() => {
-    client?.auth.getUser().then(({ data: { user } }) => fetchData(user?.id))
+    const params = new URLSearchParams(window.location.search)
+    client?.auth.getUser().then(({ data: { user } }) => fetchData(user?.id, params.get('cohort') ?? undefined))
   }, [client, fetchData])
 
   async function refreshData() {
     if (!client) return
     setLoading(true)
     const { data: { user } } = await client.auth.getUser()
-    await fetchData(user?.id)
+    await fetchData(user?.id, cohort?.id)
+  }
+
+  async function openCohort(id: string) {
+    if (!me || id === cohort?.id) return
+    setSelectedApp(null)
+    window.history.replaceState(null, '', `/lead-admin?cohort=${encodeURIComponent(id)}`)
+    setLoading(true)
+    await fetchData(me.id, id)
   }
 
   // ── accept & enroll ────────────────────────────────────────────────────────
@@ -178,7 +205,7 @@ export default function LeadAdminPage() {
       p_website:      settings.website       || null,
       p_start_date:   settings.start_date    || null,
       p_end_date:     settings.end_date      || null,
-      p_max_students: settings.max_students  || null,
+      p_max_students: settings.max_students  ?? 0, // 0 removes the limit
       p_status:       settings.status        || null,
       p_is_public:    settings.is_public,
     })
@@ -216,6 +243,7 @@ export default function LeadAdminPage() {
     )
   }
 
+  const program = keptProgram(cohort)
   const pendingApps = applications.filter(a => a.status === 'pending')
 
   // ─── UI ────────────────────────────────────────────────────────────────────
@@ -240,7 +268,10 @@ export default function LeadAdminPage() {
       <main className="page-content">
       <header className="mb-8 max-[1025px]:pt-10">
         <div className="text-label mb-1.5" style={{ color: 'var(--gold)' }}>Organizer</div>
-        <h1 className="text-h2">Manage my Cohort</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-h2">Manage my Cohort</h1>
+          {cohort && <Link href="/lead-admin/new" className="btn btn-primary">New workshop</Link>}
+        </div>
         {cohort && (
           <p className="text-sm text-[var(--ink-3)] mt-2">
             {cohort.name} · {REGION_LABELS[cohort.region as Region] ?? cohort.region}
@@ -250,9 +281,37 @@ export default function LeadAdminPage() {
 
       {/* no cohort yet */}
       {!cohort ? (
-        <NoCohortSetup client={client} onCreated={refreshData} />
+        <div className="max-w-lg bg-[var(--bg-3)] rounded-xl p-6 border border-[var(--line-2)]">
+          <h2 className="font-semibold text-lg mb-2">You have no workshop yet</h2>
+          <p className="text-sm text-[var(--ink-3)] mb-5">
+            Choose a length, pick the courses, set the dates and publish. Applications and students then appear here.
+          </p>
+          <Link href="/lead-admin/new" className="btn btn-primary">Create your first workshop</Link>
+        </div>
       ) : (
         <div>
+          {/* every workshop this lead runs */}
+          {cohorts.length > 1 && (
+            <section aria-label="Your workshops" className="mb-8">
+              <h2 className="text-sm font-semibold mb-3">Your workshops</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {cohorts.map(c => (
+                  <button
+                    key={c.id}
+                    onClick={() => openCohort(c.id)}
+                    aria-pressed={c.id === cohort.id}
+                    className={`text-left rounded-xl p-4 border transition-colors ${c.id === cohort.id ? 'border-[var(--gold)] bg-[var(--gold-faint)]' : 'border-[var(--line-2)] hover:border-[var(--line-3)]'}`}
+                  >
+                    <span className="block text-sm font-medium break-words">{c.name}</span>
+                    <span className="block text-xs text-[var(--ink-3)] mt-1">
+                      {c.start_date ? formatDates({ start: c.start_date, end: c.end_date || c.start_date }) : 'No dates yet'} · {cohortHasEnded(c) ? 'Ended' : STATUS_LABELS[c.status]}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
           {/* stats strip */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
             {[
@@ -298,7 +357,7 @@ export default function LeadAdminPage() {
                 {cohort.description && <p className="text-[var(--ink-3)] text-sm mb-4">{cohort.description}</p>}
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
                   <Info label="Region" value={REGION_LABELS[cohort.region as Region] ?? cohort.region ?? '—'} />
-                  <Info label="Language" value={cohort.language ?? 'en'} />
+                  <Info label="Language" value={LANGUAGES[cohort.language ?? 'en'] ?? cohort.language} />
                   <Info label="Timezone" value={cohort.timezone ?? 'UTC'} />
                   <Info label="Start" value={cohort.start_date ?? '—'} />
                   <Info label="End" value={cohort.end_date ?? '—'} />
@@ -313,6 +372,18 @@ export default function LeadAdminPage() {
                   </a>
                 )}
               </div>
+
+              {program && (
+                <section aria-label="Schedule">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+                    <h2 className="font-semibold text-lg">Schedule</h2>
+                    <span className="text-xs text-[var(--ink-3)]">
+                      {program.name}{cohort.start_date ? ` · ${(cohort.timezone ?? 'UTC').replaceAll('_', ' ')} time` : ' · Set a start date in Settings to see the dates'}
+                    </span>
+                  </div>
+                  <WorkshopSchedule program={program} startDate={cohort.start_date} timeZone={cohort.timezone} />
+                </section>
+              )}
 
               {/* recent activity */}
               {pendingApps.length > 0 && (
@@ -446,15 +517,7 @@ export default function LeadAdminPage() {
                     onChange={e => setSettings(s => ({ ...s, language: e.target.value }))}
                     className="w-full bg-[var(--bg-4)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--gold)]"
                   >
-                    <option value="en">English</option>
-                    <option value="es">Spanish</option>
-                    <option value="fr">French</option>
-                    <option value="pt">Portuguese</option>
-                    <option value="ar">Arabic</option>
-                    <option value="sw">Swahili</option>
-                    <option value="yo">Yoruba</option>
-                    <option value="ha">Hausa</option>
-                    <option value="ig">Igbo</option>
+                    {Object.entries(LANGUAGES).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
                   </select>
                 </Field>
 
@@ -464,17 +527,7 @@ export default function LeadAdminPage() {
                     onChange={e => setSettings(s => ({ ...s, timezone: e.target.value }))}
                     className="w-full bg-[var(--bg-4)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--gold)]"
                   >
-                    <option value="UTC">UTC</option>
-                    <option value="Africa/Lagos">Africa/Lagos (WAT)</option>
-                    <option value="Africa/Nairobi">Africa/Nairobi (EAT)</option>
-                    <option value="Africa/Accra">Africa/Accra (GMT)</option>
-                    <option value="Africa/Johannesburg">Africa/Johannesburg (SAST)</option>
-                    <option value="America/Sao_Paulo">America/São_Paulo (BRT)</option>
-                    <option value="America/Mexico_City">America/Mexico_City (CST)</option>
-                    <option value="America/Bogota">America/Bogotá (COT)</option>
-                    <option value="Asia/Singapore">Asia/Singapore (SGT)</option>
-                    <option value="Europe/London">Europe/London (GMT/BST)</option>
-                    <option value="Europe/Berlin">Europe/Berlin (CET)</option>
+                    {timezoneOptions(settings.timezone).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
                   </select>
                 </Field>
               </div>
@@ -634,135 +687,6 @@ export default function LeadAdminPage() {
         </div>
       )}
     </>
-  )
-}
-
-// ─── NoCohortSetup — shown when region lead has no cohort yet ─────────────────
-function NoCohortSetup({
-  client, onCreated
-}: {
-  client: ReturnType<typeof createClient>
-  onCreated: () => void
-}) {
-  const [form, setForm] = useState({
-    id: '', name: '', region: 'west-africa' as Region,
-    language: 'en', timezone: 'Africa/Lagos',
-    description: '', website: '',
-    start_date: '', end_date: '', max_students: null as number | null,
-  })
-  const [saving, setSaving] = useState(false)
-  const [error, setError]   = useState('')
-
-  async function create(e: React.FormEvent) {
-    e.preventDefault()
-    if (!form.id || !form.name) { setError('Cohort ID and name are required'); return }
-    if (!client) { setError('Supabase is not configured'); return }
-    setSaving(true)
-    const { data, error: err } = await client.rpc('create_regional_cohort', {
-      p_cohort_id:    form.id,
-      p_name:         form.name,
-      p_region:       form.region,
-      p_language:     form.language,
-      p_timezone:     form.timezone,
-      p_description:  form.description || null,
-      p_website:      form.website      || null,
-      p_start_date:   form.start_date   || null,
-      p_end_date:     form.end_date     || null,
-      p_max_students: form.max_students,
-    })
-    setSaving(false)
-    if (err || !data?.ok) { setError(err?.message ?? data?.message ?? 'Failed'); return }
-    onCreated()
-  }
-
-  return (
-    <div className="max-w-lg">
-      <h2 className="text-2xl font-bold mb-2">Set up your cohort</h2>
-      <p className="text-[var(--ink-3)] text-sm mb-8">
-        You haven&apos;t created a cohort yet. Fill in the details below to launch your regional cohort.
-      </p>
-
-      {error && (
-        <div className="mb-4 px-4 py-3 bg-[var(--red-faint)] border border-[var(--red-dim)] rounded-lg text-[var(--red)] text-sm">
-          {error}
-        </div>
-      )}
-
-      <form onSubmit={create} className="space-y-4">
-        <Field label="Cohort ID (unique slug)">
-          <input
-            value={form.id}
-            onChange={e => setForm(f => ({ ...f, id: e.target.value.toLowerCase().replace(/\s+/g, '-') }))}
-            className="w-full bg-[var(--bg-3)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] placeholder-[var(--ink-4)] focus:outline-none focus:border-[var(--gold)]"
-            placeholder="e.g. cohort-ea-01"
-            required
-          />
-          <p className="text-xs text-[var(--ink-4)] mt-1">Lowercase, hyphens only. Cannot be changed later.</p>
-        </Field>
-
-        <Field label="Cohort Name">
-          <input
-            value={form.name}
-            onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
-            className="w-full bg-[var(--bg-3)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] placeholder-[var(--ink-4)] focus:outline-none focus:border-[var(--gold)]"
-            placeholder="e.g. East Africa Cohort 01"
-            required
-          />
-        </Field>
-
-        <Field label="Region">
-          <select
-            value={form.region}
-            onChange={e => setForm(f => ({ ...f, region: e.target.value as Region }))}
-            className="w-full bg-[var(--bg-4)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--gold)]"
-          >
-            {(Object.entries(REGION_LABELS) as [Region, string][]).map(([k, v]) => (
-              <option key={k} value={k}>{v}</option>
-            ))}
-          </select>
-        </Field>
-
-        <Field label="Description">
-          <textarea
-            value={form.description}
-            onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
-            rows={2}
-            className="w-full bg-[var(--bg-3)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] placeholder-[var(--ink-4)] focus:outline-none focus:border-[var(--gold)] resize-none"
-            placeholder="Short description of the cohort"
-          />
-        </Field>
-
-        <div className="grid grid-cols-2 gap-4">
-          <Field label="Start Date">
-            <input type="date" value={form.start_date}
-              onChange={e => setForm(f => ({ ...f, start_date: e.target.value }))}
-              className="w-full bg-[var(--bg-3)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--gold)]"
-            />
-          </Field>
-          <Field label="End Date">
-            <input type="date" value={form.end_date}
-              onChange={e => setForm(f => ({ ...f, end_date: e.target.value }))}
-              className="w-full bg-[var(--bg-3)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--gold)]"
-            />
-          </Field>
-        </div>
-
-        <Field label="Max Students">
-          <input type="number" min={1} max={200} placeholder="Leave blank for unlimited" value={form.max_students ?? ''}
-            onChange={e => setForm(f => ({ ...f, max_students: e.target.value === '' ? null : (parseInt(e.target.value) || null) }))}
-            className="w-full bg-[var(--bg-3)] border border-[var(--line-2)] rounded-lg px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--gold)]"
-          />
-        </Field>
-
-        <button
-          type="submit"
-          disabled={saving}
-          className="w-full py-3 bg-[var(--gold)] text-[var(--bg)] font-semibold rounded-lg hover:bg-[var(--gold-soft)] disabled:opacity-50 transition-colors"
-        >
-          {saving ? 'Creating…' : 'Create Cohort'}
-        </button>
-      </form>
-    </div>
   )
 }
 

@@ -195,6 +195,10 @@ export function resolveSchedule(p: ProgramDefinition): ResolvedSession[] {
   }))
 }
 
+/** The copy a workshop keeps of its program, or null when it follows the program itself. */
+export const keptProgram = (cohort?: { program_snapshot?: unknown } | null) =>
+  cohort?.program_snapshot ? programFromRow(cohort.program_snapshot as Parameters<typeof programFromRow>[0]) : null
+
 /** Build a ProgramDefinition from a program_templates DB row (preset or custom). */
 export function programFromRow(row: {
   id: string; name: string; format: string; unit: string; length: number
