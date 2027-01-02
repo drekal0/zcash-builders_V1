@@ -103,12 +103,15 @@ export default function LeadAdminPage() {
       setApplications(apps ?? [])
 
       // enrolled students
-      const { data: stds } = await client
-        .from('profiles')
-        .select('*')
+      const { data: enrolled } = await client
+        .from('enrollments')
+        .select('enrolled_at, profiles(*)')
         .eq('cohort_id', cohortData.id)
+        .neq('status', 'expired')
         .order('enrolled_at', { ascending: false })
-      setStudents(stds ?? [])
+        .overrideTypes<{ enrolled_at: string; profiles: Profile | null }[], { merge: false }>()
+      // Show when they joined this cohort, whichever cohort they are viewing now.
+      setStudents((enrolled ?? []).flatMap(e => e.profiles ? [{ ...e.profiles, enrolled_at: e.enrolled_at }] : []))
     }
 
     setLoading(false)

@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { createClient } from '@/lib/supabase/client'
 
 interface SidebarProps {
   role?: 'student' | 'admin' | 'admin+student' | 'mentor' | 'region_lead'
@@ -95,6 +96,10 @@ export default function Sidebar({ role = 'student', userName = 'Student', userIn
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
   const [learnExpanded, setLearnExpanded] = useState(() => isLearnRoute(pathname))
+  const [signingOut, setSigningOut] = useState(false)
+  const [myCohorts, setMyCohorts] = useState<{ id: string; name: string }[]>([])
+  const [switching, setSwitching] = useState(false)
+  const [switchError, setSwitchError] = useState('')
   const [previousPathname, setPreviousPathname] = useState(pathname)
 
   // On route change, close the sidebar and expand the learn dropdown on learn routes.
@@ -114,6 +119,58 @@ export default function Sidebar({ role = 'student', userName = 'Student', userIn
     }
     return () => { document.body.style.overflow = '' }
   }, [open])
+
+  // The cohorts this builder can switch between
+  useEffect(() => {
+    let cancelled = false
+    async function loadCohorts() {
+      const client = createClient()
+      if (!client) return
+      const { data: { session } } = await client.auth.getSession()
+      if (!session) return
+      const { data } = await client
+        .from('enrollments')
+        .select('status, access_expires_at, cohorts(id, name)')
+        .eq('user_id', session.user.id)
+        .neq('status', 'expired')
+        .order('enrolled_at')
+        .overrideTypes<{ status: string; access_expires_at: string | null; cohorts: { id: string; name: string } | null }[], { merge: false }>()
+      if (cancelled || !data) return
+      const open = new Map<string, { id: string; name: string }>()
+      for (const e of data) {
+        const ended = e.status !== 'completed' && e.access_expires_at && new Date(e.access_expires_at) <= new Date()
+        if (e.cohorts && !ended) open.set(e.cohorts.id, e.cohorts)
+      }
+      setMyCohorts([...open.values()])
+    }
+    loadCohorts()
+    return () => { cancelled = true }
+  }, [])
+
+  async function switchCohort(cohortId: string) {
+    const client = createClient()
+    if (!client) return
+    setSwitching(true)
+    setSwitchError('')
+    const { data, error } = await client.rpc('set_active_cohort', { p_cohort_id: cohortId })
+    if (error || !data?.ok) {
+      setSwitchError(data?.message || 'Could not switch cohort. Please try again.')
+      setSwitching(false)
+      return
+    }
+    // Reload so the page, chat and program all follow the new cohort.
+    window.location.reload()
+  }
+
+  async function handleSignOut() {
+    setSigningOut(true)
+    try {
+      await createClient()?.auth.signOut()
+    } finally {
+      // A full page load clears anything still held in memory from this account.
+      window.location.href = '/login'
+    }
+  }
 
   const isActive = (href: string) => {
     if (href === '/portal') return pathname === '/portal'
@@ -314,6 +371,26 @@ export default function Sidebar({ role = 'student', userName = 'Student', userIn
         {/* Spacer */}
         <div style={{ flex: 1 }} />
 
+        {/* Cohort switcher — only for people in more than one cohort */}
+        {myCohorts.length > 1 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <label htmlFor="sidebar-cohort" style={{ fontFamily: 'var(--mono)', fontSize: '10px', color: 'var(--ink-4)', padding: '0 2px' }}>
+              {switching ? 'Switching…' : 'Your cohort'}
+            </label>
+            <select
+              id="sidebar-cohort"
+              value={myCohorts.some(c => c.id === cohort) ? cohort : ''}
+              onChange={e => switchCohort(e.target.value)}
+              disabled={switching}
+              style={{ width: '100%', minHeight: 'var(--touch-min)', padding: '8px 10px', background: 'var(--bg-3)', border: '1px solid var(--line-2)', borderRadius: '8px', color: 'var(--ink-2)', fontSize: '12px', cursor: 'pointer' }}
+            >
+              {!myCohorts.some(c => c.id === cohort) && <option value="" disabled>Choose a cohort</option>}
+              {myCohorts.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+            {switchError && <div role="alert" style={{ fontSize: '11px', color: 'var(--red)' }}>{switchError}</div>}
+          </div>
+        )}
+
         {/* User info */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', background: 'var(--bg-2)', border: '1px solid var(--line-2)', borderRadius: '8px' }}>
           <div style={{
@@ -345,11 +422,11 @@ export default function Sidebar({ role = 'student', userName = 'Student', userIn
             cursor: 'pointer', transition: 'all 0.2s', width: '100%',
             minHeight: 'var(--touch-min)',
           }}
-          onClick={() => { /* Supabase signOut comes in next session */ }}
-          aria-label="Sign out"
+          onClick={handleSignOut}
+          disabled={signingOut}
         >
           <span style={{ width: '13px', height: '13px' }}>{icons.logout}</span>
-          Sign out
+          {signingOut ? 'Signing out…' : 'Sign out'}
         </button>
       </nav>
 

@@ -97,7 +97,7 @@ select is(
 );
 select is(
   public.accept_and_enroll('40000000-0000-0000-0000-000000000002', 'enroll-a') ->> 'ok',
-  'false', 'a lead cannot take a builder out of another lead''s cohort'
+  'true', 'a lead can accept a builder who is in another lead''s cohort'
 );
 select throws_ok(
   $$update public.applications set email = 'student@example.invalid'
@@ -118,7 +118,7 @@ select is(
 );
 select is(
   (select cohort_id from public.profiles where id = '30000000-0000-0000-0000-000000000005'),
-  'enroll-b', 'the other cohort keeps its builder'
+  'enroll-b', 'but that builder is not taken out of the other cohort'
 );
 
 -- ── An admin accepting applications ─────────────────────────────────────────
