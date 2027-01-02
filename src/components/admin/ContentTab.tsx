@@ -1,6 +1,6 @@
 'use client'
 
-// Content tab — supporting videos per lesson, and custom lessons.
+// Content tab — supporting videos per lesson, custom lessons, and the workshop kit.
 // Visible when the current user is primary admin OR holds 'edit_lessons'.
 // All writes go straight to the lesson_videos / custom_lessons tables; RLS
 // enforces the real permission, so forbidden writes are surfaced in the banner.
@@ -9,6 +9,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { ALL_LESSON_META, MODULES } from '@/lib/curriculum/outline'
 import { STAGE_META } from '@/lib/design-tokens'
+import KitSection from './KitSection'
 import { type Notify, Loading, Spinner, monoLabel, panelStyle, fieldStyle, goldFocus, clearFocus } from './shared'
 
 type LessonVideo = { id: string; lesson_id: string; title: string; url: string; position: number }
@@ -19,7 +20,7 @@ type CustomLesson = {
 }
 
 type Props = { notify: Notify }
-type Sub = 'videos' | 'lessons'
+type Sub = 'videos' | 'lessons' | 'kit'
 
 const STAGE_IDS = STAGE_META.map(s => s.id)
 const modulesIn = (stage: string) => MODULES.filter(m => m.stage === stage)
@@ -39,7 +40,7 @@ export default function ContentTab({ notify }: Props) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
       {/* Sub-nav */}
       <div role="tablist" aria-label="Content sections" style={{ display: 'inline-flex', alignSelf: 'flex-start', background: 'var(--bg-3)', border: '1px solid var(--line-2)', borderRadius: '8px', padding: '3px', gap: '3px', flexWrap: 'wrap' }}>
-        {([['videos', 'Supporting videos'], ['lessons', 'Custom lessons']] as const).map(([id, label]) => {
+        {([['videos', 'Supporting videos'], ['lessons', 'Custom lessons'], ['kit', 'Workshop kit']] as const).map(([id, label]) => {
           const active = sub === id
           return (
             <button key={id} role="tab" aria-selected={active} type="button" onClick={() => setSub(id)}
@@ -56,7 +57,7 @@ export default function ContentTab({ notify }: Props) {
         })}
       </div>
 
-      {sub === 'videos' ? <VideosSection notify={notify} userId={userId} /> : <LessonsSection notify={notify} userId={userId} />}
+      {sub === 'kit' ? <KitSection notify={notify} /> : sub === 'videos' ? <VideosSection notify={notify} userId={userId} /> : <LessonsSection notify={notify} userId={userId} />}
     </div>
   )
 }

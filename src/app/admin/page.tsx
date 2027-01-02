@@ -330,7 +330,7 @@ export default function AdminPage() {
               <div style={{ fontSize: '13px', color: 'var(--ink-3)' }}>
                 {view === 'team' ? 'Admins, mentors & capabilities' :
                  view === 'cohorts' ? 'Cohort details & lab review' :
-                 view === 'content' ? 'Supporting videos & custom lessons' :
+                 view === 'content' ? 'Supporting videos, custom lessons & workshop kit' :
                  'All cohorts'}
               </div>
             </div>
