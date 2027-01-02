@@ -59,7 +59,7 @@ select is(
 );
 reset role;
 select ok(
-  not has_function_privilege('anon', 'public.create_regional_cohort(text,text,text,text,text,text,text,date,date,int,text,jsonb,text,boolean)', 'execute'),
+  not has_function_privilege('anon', 'public.create_regional_cohort(text,text,text,text,text,text,text,date,date,int,text,jsonb,text,boolean,text)', 'execute'),
   'signed-out visitors cannot call create_regional_cohort'
 );
 select ok(

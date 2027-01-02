@@ -104,7 +104,8 @@ const TIERS: { title: string; who: string; body: string; join: string; link?: { 
     title: 'Regional Workshops',
     who: 'For local communities',
     body: 'Sessions run by a regional lead on selected courses, from two days to six weeks.',
-    join: 'Hosted by a regional lead, who will tell you how to join.',
+    join: 'Apply, or join with a link from the host.',
+    link: { href: '/workshops', text: 'Find a workshop' },
   },
 ]
 
@@ -887,6 +888,7 @@ export default function HomePage() {
           <span>© 2026 · Zcash Builders · Community-run</span>
           <ul className={styles.footerLinks}>
             <li><Link href="/quick-starts">Quick Starts</Link></li>
+            <li><Link href="/workshops">Workshops</Link></li>
             <li><Link href="/learn">Curriculum</Link></li>
             <li><Link href="/apply">Apply</Link></li>
             <li><Link href="/login">Sign in</Link></li>

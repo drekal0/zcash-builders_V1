@@ -65,3 +65,62 @@ export function newCohortId(name: string) {
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-|-$/g, '') || 'cohort'
   return `${slug}-${crypto.randomUUID().slice(0, 6)}`
 }
+
+// ── Public workshop pages ────────────────────────────────────────────────────
+
+/** A workshop as visitors see it, from public_workshops() and invite_details(). */
+export interface PublicWorkshop {
+  id: string
+  name: string
+  region: string | null
+  language: string | null
+  timezone: string | null
+  description: string | null
+  website: string | null
+  start_date: string | null
+  end_date: string | null
+  status: string
+  join_method: 'application' | 'invite'
+  program_snapshot: unknown
+  host: string | null
+  max_students: number | null
+  full: boolean
+}
+
+export const WHEN = { '': 'Any date', now: 'Running now', soon: 'In the next 30 days', later: 'Later' } as const
+export interface WorkshopFilters { region: string; language: string; when: string }
+
+/** The workshops that match every chosen filter. An empty filter matches all. */
+export const filterWorkshops = <T extends Pick<PublicWorkshop, 'region' | 'language' | 'timezone' | 'start_date' | 'end_date'>>(
+  workshops: T[], { region, language, when }: WorkshopFilters, now = new Date(),
+) => workshops.filter(w => {
+  if (region && w.region !== region) return false
+  if (language && w.language !== language) return false
+  if (!when) return true
+  if (!w.start_date) return false
+  const today = todayIn(w.timezone, now)
+  const soon = addDays(today, 30)
+  if (when === 'now') return w.start_date <= today && (!w.end_date || today <= w.end_date)
+  return when === 'soon' ? w.start_date > today && w.start_date <= soon : w.start_date > soon
+})
+
+/** Whether and how someone can join, in a few words. */
+export function joinLabel(w: Pick<PublicWorkshop, 'status' | 'join_method' | 'full'>) {
+  if (w.status === 'completed') return 'Ended'
+  if (w.join_method === 'invite') return 'Invite only'
+  if (w.status === 'open') return w.full ? 'Full, with a waitlist' : 'Taking applications'
+  return w.status === 'upcoming' ? 'Applications not open yet' : 'Applications closed'
+}
+
+/** Only web addresses become links. Anyone who runs a workshop can type one. */
+export const webLink = (url?: string | null) => (url && /^https?:\/\//i.test(url) ? url : null)
+
+/** What a host sees about one of their invite links. */
+export function inviteState(
+  invite: { revoked_at: string | null; expires_at: string | null; max_uses: number | null; used_count: number }, now = new Date(),
+) {
+  if (invite.revoked_at) return 'Switched off'
+  if (invite.expires_at && Date.parse(invite.expires_at) <= now.getTime()) return 'Expired'
+  if (invite.max_uses !== null && invite.used_count >= invite.max_uses) return 'Used up'
+  return 'Active'
+}

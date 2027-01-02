@@ -24,11 +24,13 @@ function LoginForm() {
   const [error, setError]       = useState(() => searchParams.get('oauth_error') === 'github'
     ? 'GitHub sign-in could not be completed. Try another sign-in method or contact support.'
     : '')
-  const [mode, setMode]         = useState<'signin' | 'magic'>(() => searchParams.get('next') === '/application-status' ? 'magic' : 'signin')
+  const [mode, setMode]         = useState<'signin' | 'magic'>(() => /^\/(application-status$|join\/)/.test(searchParams.get('next') ?? '') ? 'magic' : 'signin')
   const [magicSent, setMagicSent] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
 
   const next = searchParams.get('next') || '/portal'
+  // Someone with an invite link joins directly, so they are not sent to apply.
+  const invited = next.startsWith('/join/')
 
   useEffect(() => {
     if (error) errorRef.current?.focus()
@@ -145,14 +147,16 @@ function LoginForm() {
         {/* Header */}
         <div>
           <div style={{ fontFamily: 'var(--mono)', fontSize: '10px', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--gold)', marginBottom: '8px' }}>
-            Cohort 01 · 2026
+            {invited ? 'Workshop invite' : 'Cohort 01 · 2026'}
           </div>
           <div style={{ fontFamily: 'var(--serif)', fontSize: 'clamp(22px,3vw,28px)', marginBottom: '5px' }}>
-            {next === '/application-status' ? 'Check your application' : 'Welcome back'}
+            {next === '/application-status' ? 'Check your application' : invited ? 'Sign in to join' : 'Welcome back'}
           </div>
           <div style={{ fontSize: '13px', color: 'var(--ink-3)' }}>
             {next === '/application-status'
               ? 'Enter the email you used to apply. We’ll send a sign-in link so you can securely check your decision.'
+              : invited
+              ? 'Use GitHub or an email link. If you are new, this creates your account.'
               : 'Sign in to access your portal and learning dashboard.'}
           </div>
         </div>
@@ -322,7 +326,7 @@ function LoginForm() {
         </button>
 
         {/* Apply link */}
-        <Link
+        {!invited && <Link
           href="/apply"
           style={{
             display: 'flex',
@@ -339,13 +343,14 @@ function LoginForm() {
           }}
         >
           Not enrolled yet? Apply to Cohort 01 →
-        </Link>
+        </Link>}
       </div>
 
       {/* Footer note */}
       <div style={{ textAlign: 'center', fontSize: '12px', color: 'var(--ink-4)', lineHeight: 1.6 }}>
         {next === '/application-status'
           ? 'We only show a status associated with the email address you verify.'
+          : invited ? 'You go back to your invite after you sign in.'
           : <>Access is invitation-only. Applications open at{' '}<Link href="/apply" style={{ color: 'var(--gold)' }}>zcashbuilders.dev/apply</Link></>}
       </div>
     </div>
