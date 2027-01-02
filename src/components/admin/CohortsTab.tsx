@@ -1,13 +1,15 @@
 'use client'
 
-// Cohorts tab — create and edit cohorts ('manage_cohort') and set each cohort's
-// lab review mode ('review_labs'). The primary admin can do both.
+// Cohorts tab — create and edit cohorts and see how their learners are doing
+// ('manage_cohort'), and set each cohort's lab review mode ('review_labs'). The
+// primary admin can do both.
 
 import { useEffect, useState, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { plural } from '@/lib/curriculum/pace'
 import { PROGRAM_PRESETS } from '@/lib/curriculum/programs'
 import { cohortHasEnded, cohortKindLabel } from '@/lib/cohorts'
+import CohortHealth from './CohortHealth'
 import CohortForm, { type CohortRow } from './CohortForm'
 import { type Notify, Chip, Loading, Spinner, monoLabel, panelStyle } from './shared'
 
@@ -29,6 +31,7 @@ export default function CohortsTab({ notify, userId, canManage, canReview, onCha
   const [seats, setSeats]     = useState<Record<string, number>>({})
   const [programs, setPrograms] = useState(PRESETS)
   const [editing, setEditing] = useState<CohortRow | 'new' | null>(null)
+  const [viewing, setViewing] = useState<CohortRow | null>(null)
   const [busy, setBusy]       = useState<string | null>(null)
 
   const fetchCohorts = useCallback(async () => {
@@ -64,6 +67,8 @@ export default function CohortsTab({ notify, userId, canManage, canReview, onCha
   }
 
   if (loading) return <Loading />
+
+  if (viewing) return <CohortHealth cohort={viewing} notify={notify} onBack={() => { setViewing(null); void fetchCohorts() }} />
 
   if (editing) {
     return (
@@ -122,6 +127,11 @@ export default function CohortsTab({ notify, userId, canManage, canReview, onCha
               </div>
             </div>
 
+            {canManage && (
+              <button type="button" aria-label={`Learners in ${c.name}`} onClick={() => setViewing(c)} style={{ padding: '8px 14px', background: 'transparent', color: 'var(--ink-2)', fontSize: '12px', border: '1px solid var(--line-2)', borderRadius: '8px', minHeight: 'var(--touch-min)', cursor: 'pointer' }}>
+                Learners
+              </button>
+            )}
             {canManage && (
               <button type="button" aria-label={`Edit ${c.name}`} onClick={() => setEditing(c)} style={{ padding: '8px 14px', background: 'transparent', color: 'var(--ink-2)', fontSize: '12px', border: '1px solid var(--line-2)', borderRadius: '8px', minHeight: 'var(--touch-min)', cursor: 'pointer' }}>
                 Edit
